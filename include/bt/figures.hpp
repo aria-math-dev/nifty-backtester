@@ -13,13 +13,27 @@ inline double growth_over(double annual_rate, double days) {
     return __builtin_pow(1 + annual_rate, days / kDaysPerYear);
 }
 
+// A power is slow and two prices are nearly always a few days apart, so those few are kept.
+struct KeptGrowth {
+    double annual_rate;
+    double kept[8] = {};
+
+    double over(double days) {
+        const int gap = static_cast<int>(days);
+        if (gap != days || gap < 0 || gap >= 8) return growth_over(annual_rate, days);
+        if (kept[gap] == 0) kept[gap] = growth_over(annual_rate, days);
+        return kept[gap];
+    }
+};
+
 // plain and excess each get n returns, excess being what was earned above the risk-free rate
 inline void returns_of(const double* value, const double* day, int n, double annual_rf,
                        double* plain, double* excess) {
+    KeptGrowth risk_free{annual_rf};
     for (int i = 0; i < n; ++i) {
         plain[i] = value[i + 1] / value[i] - 1.0;
         excess[i] = plain[i];
-        if (annual_rf != 0) excess[i] -= growth_over(annual_rf, day[i + 1] - day[i]) - 1.0;
+        if (annual_rf != 0) excess[i] -= risk_free.over(day[i + 1] - day[i]) - 1.0;
     }
 }
 

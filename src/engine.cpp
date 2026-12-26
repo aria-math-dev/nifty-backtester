@@ -11,11 +11,6 @@
 namespace bt {
 namespace {
 
-double growth(double annual_rate, int days) {
-    if (annual_rate == 0) return 1.0;
-    return growth_over(annual_rate, days);
-}
-
 int financial_year(const std::string& date) {
     const int year = std::stoi(date.substr(0, 4));
     const int month = std::stoi(date.substr(5, 2));
@@ -169,6 +164,7 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     Account account{costs, TaxBook{costs.tax}};
     double want = 0;
     int year = 0, today = 0;
+    KeptGrowth interest{costs.annual_rf}, dividends{costs.dividend_yield};
 
     for (std::size_t i = 0; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
@@ -176,8 +172,8 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
         today = bar.day;
         if (i >= trade_from) {
             if (i > 0) {
-                account.cash *= growth(costs.annual_rf, today - yesterday);
-                account.grow(growth(costs.dividend_yield, today - yesterday));
+                account.cash *= interest.over(today - yesterday);
+                account.grow(dividends.over(today - yesterday));
             }
             if (costs.tax.on) {
                 const int now = financial_year(bar.date);

@@ -249,6 +249,15 @@ void options_are_checked() {
     check(rejects({}), "no data file");
 }
 
+void kept_growth_is_the_computed_one() {
+    bt::KeptGrowth kept{0.065};
+    for (int pass = 0; pass < 2; ++pass) {
+        for (double days : {0.0, 1.0, 1.5, 3.0, 7.0, 8.0, 40.0}) {
+            check(kept.over(days) == bt::growth_over(0.065, days), "a kept growth is the computed one");
+        }
+    }
+}
+
 void bootstrap_behaves() {
     std::mt19937 rng(3);
     std::normal_distribution<double> noise(0, 0.01);
@@ -329,8 +338,8 @@ bool same_start(const bt::Result& full, const bt::Result& cut) {
 void every_rule_ignores_the_future() {
     const std::vector<bt::Bar> all = random_bars(600);
     const std::vector<bt::SmaParams> grid = {{5, 20}, {10, 50}, {20, 100}};
-    // the walk-forward refits after 200, 250, 300 ... bars, so these fall on and around refits
-    for (const std::ptrdiff_t cut : {349, 350, 351, 430, 599}) {
+    // every day after the walk-forward starts trading, so every refit is cut on, before and after
+    for (std::ptrdiff_t cut = 201; cut < 600; ++cut) {
         const std::vector<bt::Bar> part(all.begin(), all.begin() + cut);
         bt::BuyAndHold h1, h2;
         check(same_start(bt::run_backtest(all, h1, {}), bt::run_backtest(part, h2, {})),
@@ -495,6 +504,7 @@ int main() {
     options_are_checked();
     rules_are_listed_once();
     falls_are_measured_from_the_highest_value_so_far();
+    kept_growth_is_the_computed_one();
     bootstrap_behaves();
     bootstrap_shortcut_agrees();
     reads_csv();
