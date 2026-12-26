@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIFTY 50 rules, tested</title>
+<meta name="description" content="Do simple timing rules beat just holding NIFTY 50? Tested with trading costs and updated after each market close.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NIFTY 50 rules, tested">
+<meta property="og:description" content="Do simple timing rules beat just holding NIFTY 50? Tested with trading costs and updated after each market close.">
+<meta property="og:url" content="https://aria-math-dev.github.io/nifty-backtester/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 13l4-5 3 3 7-8' fill='none' stroke='%23d14b12' stroke-width='2'/%3E%3C/svg%3E">
 <style>
   :root {
     --page: #ffffff; --ink: #111111; --muted: #5f5f5f; --grid: #e4e4e4; --rule: #111111;
@@ -30,11 +36,14 @@
           margin-top: 16px; font-style: italic; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline;
               margin-top: 28px; padding: 8px 0; border-top: 2px solid var(--rule); }
-  .controls, table, svg text, .tip { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .controls, .legend, table, svg text, .tip { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .controls { font-size: 13px; }
+  .controls label { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; max-width: 100%; }
+  select { max-width: 100%; }
   .group { display: flex; gap: 14px; }
-  button, select { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; }
-  select { background: var(--page); border-bottom: 1px solid var(--grid); }
+  button, select { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer;
+                   min-width: 24px; min-height: 24px; }
+  select { background: var(--page); border-bottom: 1px solid var(--muted); }
   .group button { border-bottom: 2px solid transparent; }
   .group button[aria-pressed="true"] { border-bottom-color: var(--ink); font-weight: 600; }
   button:disabled { opacity: .35; cursor: default; }
@@ -42,6 +51,7 @@
   #play { margin-left: auto; text-decoration: underline; }
   .chart { position: relative; }
   .chart p { font-size: 14px; color: var(--muted); margin: 14px 0 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 13px; margin: 0 0 6px; }
   svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; }
   svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   svg text.end { fill: var(--ink); }
@@ -49,18 +59,19 @@
          padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none;
          font-variant-numeric: tabular-nums; z-index: 1; }
   .scroll { overflow-x: auto; }
-  #log { min-height: 190px; }
+  #log { min-height: 224px; }
   .chart #paused { position: absolute; right: 0; top: -14px; }
   .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #log td + td { padding-left: 10px; }
-  #log td:nth-child(2) { text-align: left; white-space: normal; }
+  #log tr > * + * { padding-left: 10px; }
+  #log tr > :nth-child(2) { text-align: left; white-space: normal; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; padding-left: 0; }
   th { color: var(--muted); font-weight: 400; border-bottom-color: var(--rule); }
-  td button { text-align: left; }
-  td button[aria-pressed="false"] { color: var(--muted); }
-  td button[aria-pressed="false"] .key { border-top-color: var(--grid); }
+  th[scope="row"] { color: var(--ink); border-bottom-color: var(--grid); }
+  th button { text-align: left; }
+  th button[aria-pressed="false"] { color: var(--muted); }
+  th button[aria-pressed="false"] .key { border-top-color: var(--grid); }
   .key { display: inline-block; width: 18px; vertical-align: middle; margin-right: 8px; border-top: 3px solid; }
   .key.dashed { border-top-style: dashed; }
   footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 14px;
@@ -84,6 +95,7 @@
 
   <div class="chart">
     <p id="valueTitle"></p>
+    <div class="legend" id="legend"></div>
     <p id="paused" hidden>Paused while you point at it</p>
     <svg id="value" role="img" tabindex="0" aria-label="Value of one lakh over time"></svg>
     <p>Fall from the previous peak, percent. Drag either chart to zoom, double-click to reset.</p>
@@ -97,7 +109,8 @@
   <div class="scroll" id="log" tabindex="0" role="region" aria-label="Latest trades"><table id="trades"></table></div>
 
   <h2 id="statsTitle"></h2>
-  <p class="muted">Select a name to show or hide its line. The dashed line holds a fixed share with no timing.</p>
+  <p class="muted">Select a name to show or hide its line. The dashed line holds a fixed share with no timing:
+  the share the walk-forward rule turned out to average, which nobody could have known in advance.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Figures by rule"><table id="stats"></table></div>
 
   <h2>By calendar year</h2>
@@ -121,7 +134,7 @@ const DATA = /*DATA*/null;
 // names and order come from the program; rules drawn from the start get the first colours
 const SERIES = [...DATA.rules].sort((p, q) => q.shown - p.shown).map((r, k) =>
   ({ key: r.key, label: r.name, kind: r.kind, on: r.shown,
-     color: r.kind === "benchmark" ? "var(--ink)" : `var(--s${k})`, dashed: r.kind === "yardstick" }));
+     color: r.kind === "benchmark" ? "var(--ink)" : `var(--s${k}, var(--muted))`, dashed: r.kind === "yardstick" }));
 const $ = id => document.getElementById(id);
 const day = DATA.dates.map(d => Date.parse(d + "T00:00:00Z") / 864e5);
 const last = DATA.dates.length - 1;
@@ -338,14 +351,21 @@ function markTrades(chart, lines, trades) {
   }
 }
 
+let tradesFor = "";  // rebuilt only when its rows change, so it can be read during a replay
 function listTrades(trades) {
   const n = trades.length, noun = n === 1 ? "trade" : "trades";
   $("logTitle").textContent = `${n > 5 ? "Last 5 of " : ""}${n} ${noun} up to ${niceDate(DATA.dates[view.shown])}`;
+  const latest = trades.sort((p, q) => q.i - p.i).slice(0, 5);
+  const wanted = view.preset + latest.map(t => ` ${t.s.key}:${t.i}`).join("");
+  if (wanted === tradesFor) return;
+  tradesFor = wanted;
   const table = $("trades");
   table.replaceChildren();
-  for (const t of trades.sort((p, q) => q.i - p.i).slice(0, 5)) {
+  const head = el("tr", {}, table);
+  for (const t of ["Date", "Rule", "Trade"]) el("th", { scope: "col", textContent: t }, head);
+  for (const t of latest) {
     const row = el("tr", {}, table);
-    el("td", { textContent: niceDate(DATA.dates[t.i]) }, row);
+    el("th", { scope: "row", textContent: niceDate(DATA.dates[t.i]) }, row);
     const name = el("td", {}, row);
     key(t.s, name);
     name.append(t.s.label);
@@ -362,16 +382,45 @@ function listYears(all) {
   const table = $("years");
   table.replaceChildren();
   const head = el("tr", {}, table);
-  el("th", { textContent: "Year" }, head);
-  for (const s of SERIES) el("th", { textContent: s.label }, head);
+  el("th", { scope: "col", textContent: "Year" }, head);
+  for (const s of SERIES) el("th", { scope: "col", textContent: s.label }, head);
   const columns = SERIES.map(s => byYear(all[s.key], a, b));
   const part = i => niceDate(DATA.dates[i]).replace(/ \d{4}$/, "");
   columns[0].forEach((y, k) => {
     const row = el("tr", {}, table);
     const from = k === 0 ? ` from ${part(y.from)}` : "", to = k === columns[0].length - 1 ? ` to ${part(y.to)}` : "";
-    el("td", { textContent: y.year + from + to }, row);
+    el("th", { scope: "row", textContent: y.year + from + to }, row);
     for (const column of columns) el("td", { textContent: pct(column[k].total) }, row);
   });
+}
+
+let namesFor = "";  // the legend only changes when a line is shown or hidden
+function listNames(shown) {
+  const wanted = shown.map(s => s.key).join();
+  if (wanted === namesFor) return;
+  namesFor = wanted;
+  $("legend").replaceChildren();
+  for (const s of shown) {
+    const item = el("span", {}, $("legend"));
+    key(s, item);
+    item.append(s.label);
+  }
+}
+
+function buildFigures() {
+  const table = $("stats"), head = el("tr", {}, table);
+  for (const t of ["Rule", "Next session", "Return", "CAGR", "Max fall", "Volatility", "Sharpe", "Sortino", "Calmar"]) {
+    el("th", { scope: "col", textContent: t }, head);
+  }
+  for (const s of SERIES) {
+    const row = el("tr", {}, table);
+    s.toggle = el("button", { type: "button" }, el("th", { scope: "row" }, row));
+    key(s, s.toggle);
+    s.toggle.append(s.label);
+    s.toggle.dataset.rule = s.key;
+    s.toggle.onclick = () => { s.on = !s.on; render(); save(); };
+    s.cells = Array.from({ length: 8 }, () => el("td", {}, row));
+  }
 }
 
 function render() {
@@ -386,6 +435,7 @@ function render() {
     drawChart($("draw"), 170, falls, t => +t.toFixed(0), false, false),
   ];
   listYears(all);
+  listNames(shown);
   // what each chart shows, for those who cannot see it
   $("value").setAttribute("aria-label", `What one lakh became by ${niceDate(DATA.dates[b])}: ` +
     shown.map((s, k) => `${s.label} ${values[k].ys.at(-1).toFixed(2)} lakh`).join(", ") +
@@ -423,24 +473,11 @@ function render() {
     `became \u20b9${held.toFixed(2)} lakh. The best timing rule, ${best.label}, ` +
     `reached \u20b9${timed.toFixed(2)} lakh.`;
   $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
-  const table = $("stats");
-  const focused = document.activeElement?.dataset.rule;
-  table.replaceChildren();
-  const head = el("tr", {}, table);
-  const columns = ["Rule", "Next session", "Return", "CAGR", "Max fall", "Volatility", "Sharpe", "Sortino", "Calmar"];
-  for (const t of columns) el("th", { textContent: t }, head);
   for (const s of SERIES) {
-    const q = metrics(all[s.key], a, c), row = el("tr", {}, table);
-    const toggle = el("button", { type: "button" }, el("td", {}, row));
-    key(s, toggle);
-    toggle.append(s.label);
-    toggle.dataset.rule = s.key;
-    toggle.setAttribute("aria-pressed", s.on);
-    toggle.onclick = () => { s.on = !s.on; render(); save(); };
-    if (focused === s.key) toggle.focus();
-    const num = v => v === null ? "\u2014" : v.toFixed(2);
-    for (const t of [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
-                     num(q.sortino), num(q.calmar)]) el("td", { textContent: t }, row);
+    const q = metrics(all[s.key], a, c), num = v => v === null ? "\u2014" : v.toFixed(2);
+    s.toggle.setAttribute("aria-pressed", s.on);
+    [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
+     num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
   }
   for (const button of $("ranges").children) {
     button.setAttribute("aria-pressed", button.dataset.range === view.range);
@@ -548,14 +585,16 @@ function setup() {
   $("draw").addEventListener("keydown", e => readByKey(1, e));
   for (const id of ["value", "draw"]) $(id).addEventListener("blur", () => { cursor = null; unpoint(); });
 
+  buildFigures();
+
   const table = $("forward"), head = el("tr", {}, table);
-  el("th", { textContent: "After close of" }, head);
-  for (const s of SERIES) el("th", { textContent: s.label }, head);
-  el("th", { textContent: "Written down (IST)" }, head);
+  el("th", { scope: "col", textContent: "After close of" }, head);
+  for (const s of SERIES) el("th", { scope: "col", textContent: s.label }, head);
+  el("th", { scope: "col", textContent: "Written down (IST)" }, head);
   const days = [...new Set(DATA.forward.map(r => r.as_of))].sort().reverse().slice(0, 10);
   for (const d of days) {
     const rows = DATA.forward.filter(r => r.as_of === d), tr = el("tr", {}, table);
-    el("td", { textContent: niceDate(d) }, tr);
+    el("th", { scope: "row", textContent: niceDate(d) }, tr);
     for (const s of SERIES) {
       const hit = rows.find(r => r.strategy === s.key);
       el("td", { textContent: hit ? inWords(hit.signal) : "" }, tr);
