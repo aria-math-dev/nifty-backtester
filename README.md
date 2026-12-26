@@ -22,6 +22,9 @@ slippage, cash at 6.5%, dividends assumed at 1.3%.
 - Walk-forward fell less at its worst, but a fixed 64% in NIFTY did better with no timing at all.
 - "Sharpe gap" is a 95% range against buy and hold. All include zero, so it could be luck.
 - The SMA pairs picked had a Sharpe of 0.88 on the data used to pick them and 0.09 after it.
+- 50/200 is a textbook pair, not a tuned one. With ETF charges and tax its Sharpe is 0.10; the best of 15
+  pairs, picked with hindsight, is 10/150 at 0.25. Luck alone would give about 0.12, and the chance that
+  10/150 really beats that is 70%, short of the usual 95%.
 - From July 2008 (part of the crash): buy and hold 11.9%, SMA 50/200 7.6%, momentum 8.0%.
 
 Full report: [results.txt](../../blob/results/results.txt). Live page: https://aria-math-dev.github.io/nifty-backtester/
@@ -70,6 +73,18 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - `scripts/crosscheck.py` redoes three rules in Python and must match the C++ on every day.
 - The figures are written once, in `include/bt/figures.hpp`. The dashboard runs that same file,
   compiled to WebAssembly, so building the page needs clang and wasm-ld (`apt install clang lld`).
+
+## Speed
+
+`./build/bench data/sample.csv` on a 2.3 GHz Xeon (1,500 made-up bars, one thread):
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| One rule, per bar | 323 ns | 57 ns |
+| Every rule, walk-forward included | 23 ms | 6 ms |
+
+Profiling showed that reading dates took most of the time: each call built an error message and three
+small strings. It now reads the digits directly and builds the message only for a bad date.
 
 ## What it does not do
 

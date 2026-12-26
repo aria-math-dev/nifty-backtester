@@ -35,22 +35,26 @@ double to_price(const std::string& text, const std::string& date) {
 
 }  // namespace
 
+// Runs several times for every bar, so it allocates nothing unless the date is bad.
 int day_number(const std::string& date) {
-    const std::string problem = "bad date '" + date + "' (want YYYY-MM-DD)";
-    if (date.size() != 10 || date[4] != '-' || date[7] != '-') throw std::runtime_error(problem);
+    const auto fail = [&date] {
+        throw std::runtime_error("bad date '" + date + "' (want YYYY-MM-DD)");
+    };
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-') fail();
     for (int i : {0, 1, 2, 3, 5, 6, 8, 9}) {
-        if (date[i] < '0' || date[i] > '9') throw std::runtime_error(problem);
+        if (date[i] < '0' || date[i] > '9') fail();
     }
-    int year = std::stoi(date.substr(0, 4));
-    const int month = std::stoi(date.substr(5, 2));
-    const int day = std::stoi(date.substr(8, 2));
-    if (month < 1 || month > 12) throw std::runtime_error(problem);
+    const auto digit = [&date](int i) { return date[i] - '0'; };
+    int year = 1000 * digit(0) + 100 * digit(1) + 10 * digit(2) + digit(3);
+    const int month = 10 * digit(5) + digit(6);
+    const int day = 10 * digit(8) + digit(9);
+    if (month < 1 || month > 12) fail();
 
     const int lengths[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     int length = lengths[month - 1];
     if (month == 2 && leap) length = 29;
-    if (day < 1 || day > length) throw std::runtime_error(problem);
+    if (day < 1 || day > length) fail();
 
     // count the year from March so the leap day comes last
     int months_after_march = month - 3;
