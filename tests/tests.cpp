@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -161,6 +162,38 @@ void fixed_mix_holds_its_share() {
     check(tight.trades.size() == 3 && !tight.trades[1].is_buy, "sells back down to the share");
 }
 
+void full_or_empty_weights_match_the_backtest() {
+    const std::vector<bt::Bar> bars = random_bars(500);
+    const bt::Costs costs{10, 10, 5, 0.065, 0.013};
+    std::vector<double> weights(bars.size() + 1, 0.0);
+    bt::SmaCross signal(5, 20), strategy(5, 20);
+    for (std::size_t i = 0; i < bars.size(); ++i) {
+        if (signal.on_bar(bars[i])) weights[i + 1] = 1.0;
+    }
+    const bt::Result a = bt::run_weighted(bars, weights, costs, 30);
+    const bt::Result b = bt::run_backtest(bars, strategy, costs, 30);
+    bool same = a.trades.size() == b.trades.size() && a.equity.size() == b.equity.size();
+    for (std::size_t i = 0; same && i < a.equity.size(); ++i) same = near(a.equity[i], b.equity[i]);
+    check(same && a.trades.size() > 2, "weights of 0 or 1 give the normal backtest");
+}
+
+void sizes_by_volatility() {
+    std::vector<bt::Bar> bars;
+    double price = 100;
+    for (int i = 0; i < 25; ++i) {
+        if (i > 0 && i % 2 == 1) price *= 1.01;
+        if (i > 0 && i % 2 == 0) price *= 0.99;
+        bars.push_back({"2020-01-" + std::to_string(10 + i), price, price, price, price});
+    }
+    const std::vector<double> w = bt::volatility_weights(bars, 0.10);
+    // 20 returns of +1% and -1%: standard deviation is 0.01 * sqrt(20 / 19)
+    const double expected = 0.10 / (0.01 * std::sqrt(20.0 / 19.0) * std::sqrt(252.0));
+    check(w.size() == 26 && w[20] == 0 && near(w[21], expected), "weight is target over volatility");
+    const std::vector<bt::Bar> part(bars.begin(), bars.begin() + 22);
+    const std::vector<double> early = bt::volatility_weights(part, 0.10);
+    check(std::equal(early.begin(), early.end(), w.begin()), "weights ignore the future");
+}
+
 void bootstrap_behaves() {
     std::mt19937 rng(3);
     std::normal_distribution<double> noise(0, 0.01);
@@ -321,6 +354,8 @@ int main() {
     metrics_by_hand();
     dates_are_counted();
     fixed_mix_holds_its_share();
+    full_or_empty_weights_match_the_backtest();
+    sizes_by_volatility();
     bootstrap_behaves();
     reads_csv();
     risk_metrics_by_hand();

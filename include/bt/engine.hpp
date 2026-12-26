@@ -48,6 +48,14 @@ struct Result {
 Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Costs& costs,
                     std::size_t trade_from = 0);
 
+// weights[i]: share of money to hold during bar i, decided at the close before it
+Result run_weighted(const std::vector<Bar>& bars, const std::vector<double>& weights,
+                    const Costs& costs, std::size_t trade_from = 0, double band = 0.05);
+
+// target / recent yearly volatility, never above 1. One extra entry for the next session.
+std::vector<double> volatility_weights(const std::vector<Bar>& bars, double target,
+                                       std::size_t window = 20);
+
 Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& costs,
                      std::size_t trade_from = 0, double band = 0.05);
 

@@ -135,16 +135,41 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     return result;
 }
 
+std::vector<double> volatility_weights(const std::vector<Bar>& bars, double target,
+                                       std::size_t window) {
+    if (!(target > 0) || window < 2) throw std::invalid_argument("bad volatility target or window");
+    std::vector<double> weights(bars.size() + 1, 0.0);
+    std::vector<double> returns;
+    for (std::size_t i = 1; i < bars.size(); ++i) {
+        returns.push_back(bars[i].close / bars[i - 1].close - 1.0);
+        if (returns.size() < window) continue;
+        const std::vector<double> recent(returns.end() - window, returns.end());
+        const double volatility = standard_deviation(recent) * std::sqrt(252.0);
+        weights[i + 1] = 1.0;
+        if (volatility > target) weights[i + 1] = target / volatility;
+    }
+    return weights;
+}
+
 Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& costs,
                      std::size_t trade_from, double band) {
-    if (!(weight >= 0 && weight <= 1)) throw std::invalid_argument("weight must be 0 to 1");
+    const std::vector<double> weights(bars.size() + 1, weight);
+    return run_weighted(bars, weights, costs, trade_from, band);
+}
+
+Result run_weighted(const std::vector<Bar>& bars, const std::vector<double>& weights,
+                    const Costs& costs, std::size_t trade_from, double band) {
+    if (weights.size() < bars.size()) throw std::invalid_argument("need a weight for every bar");
+    for (double weight : weights) {
+        if (!(weight >= 0 && weight <= 1)) throw std::invalid_argument("weight must be 0 to 1");
+    }
     const double buy_rate = costs.buy_bps / 10000.0;
     const double sell_rate = costs.sell_bps / 10000.0;
     const double slip = costs.slippage_bps / 10000.0;
 
     Result result;
     result.start_date = start_date(bars, trade_from);
-    result.next_invested = weight > 0;
+    result.next_invested = weights.back() > 0;
     double cash = 1.0;
     double units = 0.0;
 
@@ -154,17 +179,19 @@ Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& c
             cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
             units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
         }
+        const double weight = weights[i];
         const double value = cash + units * bar.open;
-        if (units == 0.0 || std::fabs(units * bar.open / value - weight) > band) {
-            const double change = weight * value / bar.open - units;
+        if (units == 0.0 || weight == 0.0 || std::fabs(units * bar.open / value - weight) > band) {
+            double change = weight * value / bar.open - units;
+            const bool is_buy = change > 0;
+            double price = bar.open * (1 - slip);
+            double rate = sell_rate;
+            if (is_buy) {
+                price = bar.open * (1 + slip);
+                rate = buy_rate;
+                change = std::min(change, std::max(cash, 0.0) / (price * (1 + rate)));  // no borrowing
+            }
             if (change != 0.0) {
-                const bool is_buy = change > 0;
-                double price = bar.open * (1 - slip);
-                double rate = sell_rate;
-                if (is_buy) {
-                    price = bar.open * (1 + slip);
-                    rate = buy_rate;
-                }
                 const double cost = std::fabs(change) * price * rate;
                 result.traded_sum += std::fabs(change) * price / value;
                 cash -= change * price + cost;

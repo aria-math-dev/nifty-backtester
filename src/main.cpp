@@ -25,6 +25,8 @@ const char* kUsage =
     "  --folds           print the parameters chosen at each refit\n"
     "  --grid            Sharpe of every SMA pair, and whether the best beats luck\n"
     "  --tax             Indian capital gains tax (drops the fixed mix)\n"
+    "  --sizing          hold less when the index is jumpy (10% volatility target)\n"
+    "  --years           return of each strategy by calendar year\n"
     "  --capital N       starting rupees, for the tax-free allowance (default 100000)\n"
     "  --summary FILE    write each strategy's headline numbers to FILE\n"
     "  --csv FILE        write every strategy's daily value to FILE\n"
@@ -159,6 +161,60 @@ void print_grid(const std::vector<bt::Bar>& bars, const std::vector<bt::SmaParam
                 100 * bt::probabilistic_sharpe(best_excess, periods, luck));
 }
 
+void print_sizing(const std::vector<bt::Bar>& bars, const bt::Costs& costs, std::size_t from) {
+    const std::vector<double> sized = bt::volatility_weights(bars, 0.10);
+    const std::vector<double> full(bars.size() + 1, 1.0);
+    std::vector<double> trend(bars.size() + 1, 0.0);
+    std::vector<double> trend_sized = trend;
+    bt::SmaCross sma(50, 200);
+    for (std::size_t i = 0; i < bars.size(); ++i) {
+        if (sma.on_bar(bars[i])) {
+            trend[i + 1] = 1.0;
+            trend_sized[i + 1] = sized[i + 1];
+        }
+    }
+
+    std::printf("\nsizing to 10%% volatility (20 day estimate, no borrowing, no tax):\n");
+    std::printf("%-18s %7s %7s %7s %7s %9s %9s  %s\n", "strategy", "CAGR", "vol", "Sharpe",
+                "maxDD", "invested", "turnover", "Sharpe change from sizing, 95%");
+    const char* names[] = {"buy-and-hold", "  sized", "sma 50/200", "  sized"};
+    const std::vector<double>* weights[] = {&full, &sized, &trend, &trend_sized};
+    std::vector<double> unsized;
+    for (int k = 0; k < 4; ++k) {
+        const bt::Result result = bt::run_weighted(bars, *weights[k], costs, from);
+        const bt::Metrics m = bt::compute_metrics(result, costs.annual_rf);
+        std::printf("%-18s %6.1f%% %6.1f%% %7.2f %6.1f%% %8.0f%% %7.1fx/y", names[k], 100 * m.cagr,
+                    100 * m.volatility, m.sharpe, 100 * m.max_drawdown, 100 * m.exposure,
+                    m.turnover);
+        const std::vector<double> excess = bt::excess_returns(result, costs.annual_rf);
+        if (k % 2 == 0) {
+            unsized = excess;
+        } else {
+            const bt::Interval gap = bt::sharpe_difference(excess, unsized, m.periods_per_year);
+            std::printf("  [%+.2f, %+.2f]", gap.low, gap.high);
+        }
+        std::printf("\n");
+    }
+}
+
+void print_years(const std::vector<Run>& runs) {
+    std::printf("\nreturn by calendar year (first and last are part years):\n%-6s", "year");
+    for (const Run& run : runs) std::printf(" %17s", run.name.c_str());
+    std::printf("\n");
+    const std::vector<std::string>& dates = runs.front().result.dates;
+    std::vector<double> start(runs.size(), 1.0);
+    for (std::size_t i = 0; i < dates.size(); ++i) {
+        const std::string year = dates[i].substr(0, 4);
+        if (i + 1 < dates.size() && dates[i + 1].substr(0, 4) == year) continue;
+        std::printf("%-6s", year.c_str());
+        for (std::size_t r = 0; r < runs.size(); ++r) {
+            std::printf(" %16.1f%%", 100 * (runs[r].result.equity[i] / start[r] - 1));
+            start[r] = runs[r].result.equity[i];
+        }
+        std::printf("\n");
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -169,7 +225,7 @@ int main(int argc, char** argv) {
     try {
         bt::Costs costs;
         std::size_t train = 504, refit = 126, from = 0;
-        bool show_folds = false, show_grid = false;
+        bool show_folds = false, show_grid = false, show_sizing = false, show_years = false;
         std::string csv_path, signals_path, summary_path;
 
         for (int i = 2; i < argc; ++i) {
@@ -180,6 +236,14 @@ int main(int argc, char** argv) {
             }
             if (flag == "--grid") {
                 show_grid = true;
+                continue;
+            }
+            if (flag == "--sizing") {
+                show_sizing = true;
+                continue;
+            }
+            if (flag == "--years") {
+                show_years = true;
                 continue;
             }
             if (flag == "--tax") {
@@ -204,6 +268,10 @@ int main(int argc, char** argv) {
                 if (costs.tax.capital <= 0) throw std::invalid_argument("--capital must be above 0");
             }
             else throw std::invalid_argument("unknown option " + flag);
+        }
+
+        if (show_sizing && costs.tax.on) {
+            throw std::invalid_argument("--sizing does not work with --tax yet");
         }
 
         const std::vector<bt::Bar> bars = bt::load_csv(argv[1]);
@@ -305,6 +373,8 @@ int main(int argc, char** argv) {
 
         report_data(bars);
         if (show_grid) print_grid(bars, grid, costs, from);
+        if (show_sizing) print_sizing(bars, costs, from);
+        if (show_years) print_years(runs);
 
         if (show_folds && with_walk) {
             std::printf("\nfitted on    fast  slow  in-sample Sharpe\n");

@@ -46,6 +46,8 @@ Other options:
 ```sh
 --from 200     # start scoring earlier (no walk-forward)
 --grid         # every SMA pair, and whether the best one beats luck
+--sizing       # hold less when the index is jumpy (10% volatility target)
+--years        # return of each rule by calendar year
 --tax          # Indian capital gains tax
 python3 scripts/markets.py --end 2026-12-24   # same rules on other markets
 python3 scripts/live.py                       # watch during market hours
@@ -59,7 +61,7 @@ python3 scripts/live.py                       # watch during market hours
 
 ## What it does not do
 
-- One asset at a time, daily bars, all in or all out. No shorting.
+- One asset at a time, daily bars. No shorting or borrowing.
 - The index cannot be bought; a real fund has tracking error.
 - Tax uses today's rates for every year, ignores the eight-year limit on losses, and skips the
   fixed mix. Flat fees such as depository charges are left out.
