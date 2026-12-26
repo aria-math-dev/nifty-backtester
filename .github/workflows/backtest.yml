@@ -10,7 +10,7 @@ concurrency:
   group: results-branch  # the daily update writes there too
 jobs:
   backtest:  # runs downloaded packages, so its token can only read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
@@ -43,7 +43,7 @@ jobs:
 
   publish:  # holds the write token and installs nothing
     needs: backtest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: write

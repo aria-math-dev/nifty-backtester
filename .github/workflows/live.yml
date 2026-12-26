@@ -12,7 +12,8 @@ concurrency:
   group: results-branch  # the forward record lives there
 jobs:
   build:  # runs downloaded packages, so its token can only read
-    runs-on: ubuntu-latest
+    # a fixed system image here: a new one should break a test run first, not the live page
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     outputs:
       page: ${{ steps.site.outputs.sha256 }}
@@ -50,7 +51,7 @@ jobs:
 
   publish:  # holds the write token and installs nothing
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -109,7 +110,7 @@ jobs:
   alert:  # one open issue is enough to say the page has stopped updating
     needs: [build, publish]
     if: failure()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       issues: write
