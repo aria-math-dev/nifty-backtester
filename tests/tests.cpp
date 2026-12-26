@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "bt/stats.hpp"
 #include "bt/walk_forward.hpp"
 
 namespace {
@@ -41,7 +42,9 @@ std::vector<bt::Bar> random_bars(std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
         const double open = price * (1 + move(rng) / 4);
         price = open * (1 + move(rng));
-        const std::string date = "d" + std::to_string(100000 + i);
+        char date[32];  // 28-day months keep every date real and increasing
+        std::snprintf(date, sizeof date, "%04d-%02d-%02d", static_cast<int>(2000 + i / 336),
+                      static_cast<int>(1 + i / 28 % 12), static_cast<int>(1 + i % 28));
         bars.push_back({date, open, std::fmax(open, price), std::fmin(open, price), price});
     }
     return bars;
@@ -77,7 +80,8 @@ void idle_cash_earns_the_risk_free_rate() {
     bt::Costs costs;
     costs.annual_rf = 0.0252;
     const bt::Result r = bt::run_backtest(kThree, never, costs);
-    check(near(r.equity[2], 1.0001 * 1.0001 * 1.0001), "three days of interest on cash");
+    check(near(r.equity[2], std::pow(1.0252, 2 / 365.25)), "two calendar days of interest");
+    check(bt::compute_metrics(r, costs.annual_rf).sharpe == 0, "cash alone has zero Sharpe");
 }
 
 void never_looks_ahead() {
@@ -114,11 +118,41 @@ void sma_matches_brute_force() {
 
 void metrics_by_hand() {
     bt::Result r;
+    r.start_date = "2020-01-01";
+    r.dates = {"2020-07-01", "2021-01-01", "2021-07-01", "2021-12-31"};
     r.equity = {1.2, 0.9, 1.5, 0.75};
-    check(near(bt::compute_metrics(r).max_drawdown, 0.5), "max drawdown from the peak");
-    check(near(bt::compute_metrics(r).total_return, -0.25), "total return");
-    r.equity = {1, 1, 1};
+    const bt::Metrics m = bt::compute_metrics(r);
+    check(near(m.max_drawdown, 0.5), "max drawdown from the peak");
+    check(near(m.total_return, -0.25), "total return");
+    check(near(m.cagr, std::pow(0.75, 365.25 / 730) - 1), "CAGR uses calendar time, not bars");
+    r.equity = {1, 1, 1, 1};
     check(bt::compute_metrics(r).sharpe == 0, "flat equity has zero Sharpe");
+}
+
+void dates_are_counted() {
+    check(bt::day_number("1970-01-01") == 0, "epoch");
+    check(bt::day_number("2000-03-01") == 11017, "after a leap day");
+}
+
+void fixed_mix_holds_its_share() {
+    const bt::Result r = bt::run_fixed_mix(kThree, 0.5, kFree);
+    check(r.trades.size() == 1 && near(r.equity[0], 1.025) && near(r.equity[2], 1.15),
+          "half invested, no trade while inside the band");
+    const bt::Result tight = bt::run_fixed_mix(kThree, 0.5, kFree, 0, 0.01);
+    check(tight.trades.size() == 3 && !tight.trades[1].is_buy, "sells back down to the share");
+}
+
+void bootstrap_behaves() {
+    std::mt19937 rng(3);
+    std::normal_distribution<double> noise(0, 0.01);
+    std::vector<double> a(500), better(500);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        a[i] = noise(rng);
+        better[i] = a[i] + 0.001;
+    }
+    const bt::Interval same = bt::sharpe_difference(a, a, 252, 20, 200);
+    check(same.low == 0 && same.high == 0, "a series never differs from itself");
+    check(bt::sharpe_difference(better, a, 252, 20, 200).low > 0, "a clear edge is detected");
 }
 
 bool rejects(const std::string& text) {
@@ -144,6 +178,9 @@ void reads_csv() {
     check(rejects(head + "2020-01-01,1,1,1,-4\n"), "rejects negative prices");
     check(rejects(head + "2020-01-01,1,1,1,abc\n"), "rejects text prices");
     check(rejects("Date,Open\n"), "rejects missing columns");
+    check(rejects(head + "banana,1,1,1,1\n"), "rejects a junk date");
+    check(rejects(head + "2021-02-29,1,1,1,1\n"), "rejects a day that does not exist");
+    check(rejects(head + "2020-01-01,10,1,20,10\n"), "rejects high below low");
 }
 
 }  // namespace
@@ -155,6 +192,9 @@ int main() {
     never_looks_ahead();
     sma_matches_brute_force();
     metrics_by_hand();
+    dates_are_counted();
+    fixed_mix_holds_its_share();
+    bootstrap_behaves();
     reads_csv();
     if (failures == 0) std::puts("all tests passed");
     return failures == 0 ? 0 : 1;

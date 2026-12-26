@@ -2,16 +2,39 @@ name: backtest on NIFTY 50
 on:
   workflow_dispatch:
   push:
-    paths: [".github/workflows/backtest.yml", "src/**", "include/**", "scripts/fetch_nifty.py"]
+    branches: [main]
+    paths: [".github/workflows/backtest.yml", "src/**", "include/**", "scripts/**"]
+permissions:
+  contents: write  # only to publish the chart and report to the results branch
 jobs:
   backtest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: pip install yfinance
+      - uses: actions/checkout@v5
+      - run: pip install yfinance matplotlib
       - run: python3 scripts/fetch_nifty.py
       - run: cmake -S . -B build && cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure
       - shell: bash
         run: |
-          ./build/backtester data/nifty50.csv --rf 0.065 --folds | tee results.txt
-          { echo '```'; cat results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p out
+          ./build/backtester data/nifty50.csv --rf 0.065 --folds --csv out/equity.csv | tee out/results.txt
+          python3 scripts/plot.py out/equity.csv out/performance.png
+          { echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the chart and report to the results branch
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          if ! git clone -q --depth 1 --branch results "$url" publish; then
+            git init -q -b results publish
+            git -C publish remote add origin "$url"
+          fi
+          cp out/performance.png out/results.txt publish/
+          cd publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add performance.png results.txt
+          git diff --cached --quiet || git commit -qm "Results from ${GITHUB_SHA::7}"
+          git push -q origin results

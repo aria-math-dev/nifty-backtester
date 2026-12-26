@@ -1,4 +1,5 @@
 build/
+out/
 data/nifty50.csv
 test_input.csv
 __pycache__/

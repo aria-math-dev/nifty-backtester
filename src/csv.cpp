@@ -35,6 +35,31 @@ double to_price(const std::string& text, const std::string& date) {
 
 }  // namespace
 
+int day_number(const std::string& date) {
+    const std::string problem = "bad date '" + date + "' (want YYYY-MM-DD)";
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-') throw std::runtime_error(problem);
+    for (int i : {0, 1, 2, 3, 5, 6, 8, 9}) {
+        if (date[i] < '0' || date[i] > '9') throw std::runtime_error(problem);
+    }
+    int year = std::stoi(date.substr(0, 4));
+    const int month = std::stoi(date.substr(5, 2));
+    const int day = std::stoi(date.substr(8, 2));
+    if (month < 1 || month > 12) throw std::runtime_error(problem);
+
+    const int lengths[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    const int length = lengths[month - 1] + (month == 2 && leap ? 1 : 0);
+    if (day < 1 || day > length) throw std::runtime_error(problem);
+
+    // Howard Hinnant's civil-date algorithm: count years as starting in March.
+    if (month <= 2) --year;
+    const int era = year / 400;
+    const int year_of_era = year - era * 400;
+    const int day_of_year = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+    const int day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    return era * 146097 + day_of_era - 719468;
+}
+
 std::vector<Bar> load_csv(const std::string& path) {
     std::ifstream file(path);
     if (!file) throw std::runtime_error("cannot open " + path);
@@ -66,10 +91,12 @@ std::vector<Bar> load_csv(const std::string& path) {
 
         Bar bar;
         bar.date = value[0].substr(0, 10);
+        day_number(bar.date);  // rejects anything that is not a real date
         bar.open = to_price(value[1], bar.date);
         bar.high = to_price(value[2], bar.date);
         bar.low = to_price(value[3], bar.date);
         bar.close = to_price(value[4], bar.date);
+        if (bar.high < bar.low) throw std::runtime_error("high below low on " + bar.date);
         if (!bars.empty() && bar.date <= bars.back().date) {
             throw std::runtime_error("dates not strictly increasing at " + bar.date);
         }
