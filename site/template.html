@@ -111,6 +111,8 @@
   <h2 id="statsTitle"></h2>
   <p class="muted">Select a name to show or hide its line. The dashed line holds a fixed share with no timing:
   the share the walk-forward rule turned out to average, which nobody could have known in advance.</p>
+  <p class="muted">Sharpe gap is how far above or below holding a rule's Sharpe ratio could plausibly be.
+  If the range takes in zero, these days cannot tell the two apart.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Figures by rule"><table id="stats"></table></div>
 
   <h2>By calendar year</h2>
@@ -175,6 +177,15 @@ function metrics(v, a, b) {
   const yearly = x => day[b] - day[a] >= 365.25 ? x : null;
   return { total, vol, maxdd, cagr: yearly(cagr), sharpe: yearly(sharpe),
            sortino: yearly(sortino), calmar: yearly(calmar) };
+}
+
+// how far luck alone could put this rule's Sharpe above or below holding's: [low, high]
+function luckRange(v, held, a, b) {
+  if (day[b] - day[a] < 365.25) return null;  // no Sharpe is shown for less than a year
+  shared(figures.values(), b - a + 1).set(v.slice(a, b + 1));
+  shared(figures.others(), b - a + 1).set(held.slice(a, b + 1));
+  shared(figures.days(), b - a + 1).set(day.slice(a, b + 1));
+  return Array.from(shared(figures.luck_of(b - a, DATA.rf), 2));
 }
 
 // percent below the highest value so far, for the lower chart
@@ -409,7 +420,8 @@ function listNames(shown) {
 
 function buildFigures() {
   const table = $("stats"), head = el("tr", {}, table);
-  for (const t of ["Rule", "Next session", "Return", "CAGR", "Max fall", "Volatility", "Sharpe", "Sortino", "Calmar"]) {
+  for (const t of ["Rule", "Next session", "Return", "CAGR", "Max fall", "Volatility", "Sharpe", "Sharpe gap, 95%",
+                   "Sortino", "Calmar"]) {
     el("th", { scope: "col", textContent: t }, head);
   }
   for (const s of SERIES) {
@@ -419,7 +431,7 @@ function buildFigures() {
     s.toggle.append(s.label);
     s.toggle.dataset.rule = s.key;
     s.toggle.onclick = () => { s.on = !s.on; render(); save(); };
-    s.cells = Array.from({ length: 8 }, () => el("td", {}, row));
+    s.cells = Array.from({ length: 9 }, () => el("td", {}, row));
   }
 }
 
@@ -480,9 +492,11 @@ function render(tick) {
     $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
     for (const s of SERIES) {
       const q = metrics(all[s.key], a, c), num = v => v === null ? "\u2014" : v.toFixed(2);
+      const luck = s.kind === "benchmark" ? null : luckRange(all[s.key], all.buy_and_hold, a, c);
+      const gap = luck ? luck.map(x => (x >= 0 ? "+" : "") + x.toFixed(2)).join(" to ") : "\u2014";
       s.toggle.setAttribute("aria-pressed", s.on);
       [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
-       num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
+       gap, num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
     }
   }
   for (const button of $("ranges").children) {

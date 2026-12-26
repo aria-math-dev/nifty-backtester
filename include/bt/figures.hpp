@@ -104,4 +104,102 @@ inline Figures figures(const double* value, const double* day, const double* pla
     return f;
 }
 
+// The 32-bit Mersenne Twister, as std::mt19937 has it. Written out because the browser build has no
+// standard library and the page has to draw the same samples as the program.
+struct Mt19937 {
+    unsigned state[624];
+    int next = 624;
+
+    explicit Mt19937(unsigned seed) {
+        state[0] = seed;
+        for (int i = 1; i < 624; ++i) {
+            state[i] = 1812433253u * (state[i - 1] ^ (state[i - 1] >> 30)) + static_cast<unsigned>(i);
+        }
+    }
+
+    unsigned operator()() {
+        if (next == 624) {
+            for (int i = 0; i < 624; ++i) {
+                const unsigned y = (state[i] & 0x80000000u) | (state[(i + 1) % 624] & 0x7fffffffu);
+                state[i] = state[(i + 397) % 624] ^ (y >> 1) ^ ((y & 1) ? 0x9908b0dfu : 0u);
+            }
+            next = 0;
+        }
+        unsigned y = state[next++];
+        y ^= y >> 11;
+        y ^= (y << 7) & 0x9d2c5680u;
+        y ^= (y << 15) & 0xefc60000u;
+        return y ^ (y >> 18);
+    }
+};
+
+// Running totals of a series less its mean, and of their squares, so a whole block is added in one
+// step. The series goes in twice, so a block that wraps past the end needs no special case, and it
+// goes in less its mean, which keeps the subtraction accurate. sum and square hold 2n + 1 entries.
+inline double running_totals(const double* x, int n, double* sum, double* square) {
+    const double mean = mean_of(x, n);
+    sum[0] = square[0] = 0;
+    for (int i = 0; i < 2 * n; ++i) {
+        const double v = x[i < n ? i : i - n] - mean;
+        sum[i + 1] = sum[i] + v;
+        square[i + 1] = square[i] + v * v;
+    }
+    return mean;
+}
+
+// sharpe_of worked out from such totals. tests.cpp checks that the two agree.
+inline double sharpe_from(double sum, double square, double mean, int n, double per_year) {
+    const double offset = sum / n;
+    const double rest = square - sum * offset;
+    const double deviation = __builtin_sqrt((rest > 0 ? rest : 0) / (n - 1));
+    if (deviation <= 1e-12) return 0;
+    return (mean + offset) / deviation * __builtin_sqrt(per_year);
+}
+
+inline void sort_ascending(double* x, int n) {
+    for (int gap = n / 2; gap > 0; gap /= 2) {
+        for (int i = gap; i < n; ++i) {
+            const double v = x[i];
+            int j = i;
+            for (; j >= gap && x[j - gap] > v; j -= gap) x[j] = x[j - gap];
+            x[j] = v;
+        }
+    }
+}
+
+struct Interval {
+    double low = 0, high = 0;
+};
+
+// one setting for the program's report and the dashboard
+constexpr int kBlockDays = 20, kResamples = 2000;
+constexpr unsigned kSeed = 1;
+
+// The middle 95% of a's Sharpe minus b's over rebuilt histories, made of blocks of days taken from
+// random places, the same days for both series. work holds 4 * (2n + 1) entries, gaps resamples.
+inline Interval sharpe_gap_range(const double* a, const double* b, int n, double per_year,
+                                 double* work, double* gaps, int block = kBlockDays,
+                                 int resamples = kResamples, unsigned seed = kSeed) {
+    const int size = 2 * n + 1;
+    double *sum_a = work, *square_a = work + size, *sum_b = work + 2 * size, *square_b = work + 3 * size;
+    const double mean_a = running_totals(a, n, sum_a, square_a);
+    const double mean_b = running_totals(b, n, sum_b, square_b);
+    Mt19937 random(seed);
+    for (int r = 0; r < resamples; ++r) {
+        double x = 0, xx = 0, y = 0, yy = 0;
+        for (int i = 0; i < n; i += block) {
+            const int from = static_cast<int>(random() % static_cast<unsigned>(n));
+            const int to = from + (block < n - i ? block : n - i);
+            x += sum_a[to] - sum_a[from];
+            xx += square_a[to] - square_a[from];
+            y += sum_b[to] - sum_b[from];
+            yy += square_b[to] - square_b[from];
+        }
+        gaps[r] = sharpe_from(x, xx, mean_a, n, per_year) - sharpe_from(y, yy, mean_b, n, per_year);
+    }
+    sort_ascending(gaps, resamples);
+    const double last = resamples - 1;
+    return {gaps[static_cast<int>(0.025 * last)], gaps[static_cast<int>(0.975 * last)]};
+}
+
 }  // namespace bt

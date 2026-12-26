@@ -84,7 +84,7 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 ## Changing it
 
 The trading loop is `src/engine.cpp`, the rules `src/strategy.cpp` and `src/walk_forward.cpp`, the luck
-tests `src/stats.cpp`, the report `src/report.cpp`, and the page `site/template.html`.
+tests `src/stats.cpp` (the bootstrap is in `include/bt/figures.hpp`), the report `src/report.cpp`, and the page `site/template.html`.
 
 To add a rule:
 

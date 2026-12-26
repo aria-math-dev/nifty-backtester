@@ -1,8 +1,6 @@
 #include "bt/stats.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <random>
 #include <stdexcept>
 
 #include "bt/figures.hpp"
@@ -21,33 +19,6 @@ double sharpe_ratio(const std::vector<double>& excess, double periods_per_year) 
 }
 
 namespace {
-
-// Running totals of a series and of its squares, so a whole block is added in one step. The series
-// goes in twice, so a block that wraps past the end needs no special case, and it goes in less its
-// mean, which keeps the subtraction below accurate.
-struct Totals {
-    double mean = 0;
-    std::vector<double> sum{0}, square{0};
-
-    explicit Totals(const std::vector<double>& values) {
-        const std::size_t n = values.size();
-        for (double v : values) mean += v / static_cast<double>(n);
-        for (std::size_t i = 0; i < 2 * n; ++i) {
-            const double v = values[i % n] - mean;
-            sum.push_back(sum.back() + v);
-            square.push_back(square.back() + v * v);
-        }
-    }
-};
-
-// The Sharpe ratio of figures.hpp, worked out from totals. tests.cpp checks that the two agree.
-double sharpe_from(double sum, double square, double mean, std::size_t n, double periods_per_year) {
-    const double count = static_cast<double>(n);
-    const double offset = sum / count;
-    const double deviation = std::sqrt(std::max(0.0, square - sum * offset) / (count - 1));
-    if (deviation <= 1e-12) return 0;
-    return (mean + offset) / deviation * std::sqrt(periods_per_year);
-}
 
 double normal_cdf(double x) { return 0.5 * std::erfc(-x / std::sqrt(2.0)); }
 
@@ -104,27 +75,9 @@ Interval sharpe_difference(const std::vector<double>& a, const std::vector<doubl
     if (n != b.size() || n < 2 || block == 0 || resamples == 0) {
         throw std::invalid_argument("bootstrap needs two series of equal length");
     }
-    // block bootstrap: both series are resampled on the same days
-    std::mt19937 rng(seed);
-    const Totals first(a), second(b);
-    std::vector<double> differences(resamples);
-    for (double& difference : differences) {
-        double x = 0, xx = 0, y = 0, yy = 0;
-        for (std::size_t i = 0; i < n; i += block) {
-            const std::size_t from = rng() % n;
-            const std::size_t to = from + std::min(block, n - i);
-            x += first.sum[to] - first.sum[from];
-            xx += first.square[to] - first.square[from];
-            y += second.sum[to] - second.sum[from];
-            yy += second.square[to] - second.square[from];
-        }
-        difference = sharpe_from(x, xx, first.mean, n, periods_per_year) -
-                     sharpe_from(y, yy, second.mean, n, periods_per_year);
-    }
-    std::sort(differences.begin(), differences.end());
-    const double last = static_cast<double>(resamples - 1);
-    return {differences[static_cast<std::size_t>(0.025 * last)],
-            differences[static_cast<std::size_t>(0.975 * last)]};
+    std::vector<double> work(4 * (2 * n + 1)), gaps(resamples);
+    return sharpe_gap_range(a.data(), b.data(), static_cast<int>(n), periods_per_year, work.data(),
+                            gaps.data(), static_cast<int>(block), static_cast<int>(resamples), seed);
 }
 
 }  // namespace bt

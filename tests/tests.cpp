@@ -258,6 +258,15 @@ void kept_growth_is_the_computed_one() {
     }
 }
 
+// the page is built without a standard library, so it needs this copy of the generator
+void own_random_numbers_are_the_standard_ones() {
+    bt::Mt19937 ours(1);
+    std::mt19937 standard(1);
+    bool same = true;
+    for (int i = 0; i < 2000; ++i) same = same && ours() == standard();
+    check(same, "the generator gives std::mt19937's numbers");
+}
+
 void bootstrap_behaves() {
     std::mt19937 rng(3);
     std::normal_distribution<double> noise(0, 0.01);
@@ -505,6 +514,7 @@ int main() {
     rules_are_listed_once();
     falls_are_measured_from_the_highest_value_so_far();
     kept_growth_is_the_computed_one();
+    own_random_numbers_are_the_standard_ones();
     bootstrap_behaves();
     bootstrap_shortcut_agrees();
     reads_csv();

@@ -23,15 +23,18 @@ const DATA = JSON.parse(page.match(/^const DATA = (.*);$/m)[1]);
 execFileSync(binary, [data, "--rf", String(DATA.rf), "--div-yield", String(DATA.div),
   "--csv", join(temp, "equity.csv"), "--summary", join(temp, "summary.csv")], { stdio: "ignore" });
 const equity = table(join(temp, "equity.csv")), summary = table(join(temp, "summary.csv"));
+const report = execFileSync(binary, [data, "--rf", String(DATA.rf), "--div-yield", String(DATA.div), "--years"])
+  .toString().split("\n");
 // the program prints one line per year: the year, then each rule's return
-const years = execFileSync(binary, [data, "--rf", String(DATA.rf), "--div-yield", String(DATA.div), "--years"])
-  .toString().split("\n").filter(l => /^\d{4}\s+-?[\d.]+%/.test(l)).map(l => l.trim().split(/\s+/));
+const years = report.filter(l => /^\d{4}\s+-?[\d.]+%/.test(l)).map(l => l.trim().split(/\s+/));
+// and one line per rule: its Sharpe minus holding's, then the range luck allows
+const ranges = report.map(l => l.match(/^(.+?)\s+[-+][\d.]+\s+\[([-+][\d.]+), ([-+][\d.]+)\]$/)).filter(Boolean);
 rmSync(temp, { recursive: true });
 
 const day = DATA.dates.map(d => Date.parse(d + "T00:00:00Z") / 864e5);
 const source = page.slice(page.indexOf("// the arithmetic is"), page.indexOf("function ticks("));
-const { metrics, fallsOf, byYear } =
-  new Function("DATA", "day", `${source}\nreturn { metrics, fallsOf, byYear };`)(DATA, day);
+const { metrics, fallsOf, byYear, luckRange } =
+  new Function("DATA", "day", `${source}\nreturn { metrics, fallsOf, byYear, luckRange };`)(DATA, day);
 
 const columns = { total: "total_return", cagr: "cagr", vol: "volatility", sharpe: "sharpe",
   sortino: "sortino", calmar: "calmar", maxdd: "max_drawdown" };
@@ -56,6 +59,16 @@ summary.forEach((rule, column) => {
     y.year === years[k][0] && Math.abs(100 * y.total - parseFloat(years[k][column + 1])) < 0.0501),
     `${rule.strategy}: the page's yearly returns are not the program's`);
 });
+const column = key => [1, ...equity.map(row => Number(row[key]))];
+const held = column("buy_and_hold");
+expect(ranges.length === summary.length - 1, "the program printed a luck range for every rule but holding");
+for (const [, name, low, high] of ranges) {
+  const rule = summary.find(r => r.name === name);
+  const onPage = luckRange(column(rule.strategy), held, 0, held.length - 1);
+  expect(onPage !== null && Math.abs(onPage[0] - low) < 0.0051 && Math.abs(onPage[1] - high) < 0.0051,
+    `${rule.strategy}: the page's luck range is ${onPage}, the program's ${low} to ${high}`);
+}
+expect(luckRange(held, held, 0, 2) === null, "a few days give no luck range");
 const base = DATA.presets.find(p => p.id === "base");
 for (const rule of summary) {
   expect(base.trades[rule.strategy].length === Number(rule.trades),

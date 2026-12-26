@@ -65,7 +65,8 @@ The dashboard leaves CAGR, Sharpe, Sortino and Calmar blank for ranges under a y
 
 **Interval against buy and hold.** A block bootstrap: 2,000 rebuilt histories made of 20-day blocks,
 wrapping round at the end, taking the same days for both series. The range printed is the middle 95% of
-the Sharpe differences. If it includes zero, the difference could be chance.
+the Sharpe differences. If it includes zero, the difference could be chance. The dashboard shows the
+same range for whatever dates and costs are picked, worked out by the same code.
 
 **Best of many pairs (`--grid`).** Trying 15 pairs and keeping the best flatters it. The expected best
 of `N` tries with no skill is `sd × ((1 − γ) Φ⁻¹(1 − 1/N) + γ Φ⁻¹(1 − 1/(N e)))`, with `sd` the spread
