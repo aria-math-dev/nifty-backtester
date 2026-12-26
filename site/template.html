@@ -420,6 +420,7 @@ setup();
 render();
 addEventListener("resize", render);
 $("play").onclick = play;
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
 </script>
 </body>
 </html>
