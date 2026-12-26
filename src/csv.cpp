@@ -100,7 +100,7 @@ std::vector<Bar> load_csv(const std::string& path) {
 
         Bar bar;
         bar.date = value[0].substr(0, 10);
-        day_number(bar.date);
+        bar.day = day_number(bar.date);  // also turns down a bad date
         bar.open = to_price(value[1], bar.date);
         bar.high = to_price(value[2], bar.date);
         bar.low = to_price(value[3], bar.date);

@@ -36,6 +36,7 @@ struct Trade {
 struct Result {
     std::string start_date;
     std::vector<std::string> dates;
+    std::vector<int> days;  // the same dates as day numbers
     std::vector<double> equity;
     std::vector<Trade> trades;
     double invested_sum = 0;
@@ -61,6 +62,8 @@ struct Metrics {
     double var95 = 0, cvar95 = 0;
     double turnover = 0;
     int longest_drawdown_days = 0;
+    double worst_day = 0;  // a loss, as a positive share
+    double skew = 0, excess_kurtosis = 0;  // of daily returns
 };
 
 Metrics compute_metrics(const Result& result, double annual_rf = 0.0);
@@ -68,6 +71,8 @@ Metrics compute_metrics(const Result& result, double annual_rf = 0.0);
 struct Relative {
     double beta = 0;
     double alpha = 0;
+    double tracking_error = 0;
+    double information_ratio = 0;
 };
 
 Relative compare(const Result& result, const Result& benchmark, double annual_rf = 0.0);

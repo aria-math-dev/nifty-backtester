@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     }, 20);
 
     std::printf("%zu bars\n", bars.size());
-    std::printf("one rule    %8.3f ms  (%.0f ns a bar)\n", one, one * 1e6 / bars.size());
+    std::printf("one rule    %8.3f ms  (%.0f ns a bar)\n", one, one * 1e6 / static_cast<double>(bars.size()));
     std::printf("every rule  %8.3f ms\n", all);
     return made == 0;
 }

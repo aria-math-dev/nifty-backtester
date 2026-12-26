@@ -52,8 +52,12 @@ It answers one question: did the timing add anything beyond being in the market 
 | Max fall | largest `1 − V / highest V so far` |
 | Calmar | CAGR / max fall |
 | VaR95, CVaR95 | the worst 5% of days: the mildest of them, and their average |
+| Worst day | the largest one-day loss |
+| Skew, kurtosis | `m3 / m2^1.5` and `m4 / m2² − 3` of daily returns, `mk` being the k-th central moment |
 | Turnover | value traded as a share of the portfolio, per year |
 | Beta, alpha | slope of excess returns on buy and hold's; mean left over `× m` |
+| Tracking error | sample deviation of (daily return − buy and hold's) `× √m` |
+| Info ratio | mean of that difference / its sample deviation `× √m` |
 
 The dashboard leaves CAGR, Sharpe, Sortino and Calmar blank for ranges under a year.
 

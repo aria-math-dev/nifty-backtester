@@ -91,7 +91,7 @@ struct Account {
         if (bought <= 0) return {};
         cash -= paid;
         units += bought;
-        lots.push_back({bought, paid, day_number(bar.date)});
+        lots.push_back({bought, paid, bar.day});
         return {bar.date, true, price, bought, bought * price * rate};
     }
 
@@ -103,7 +103,7 @@ struct Account {
         if (everything) sold = units;
         const double cost = sold * price * rate;
         cash += sold * price - cost;
-        book_sale(sold, price * (1 - rate), day_number(bar.date));
+        book_sale(sold, price * (1 - rate), bar.day);
         units -= sold;
         if (everything) {
             units = 0;
@@ -145,7 +145,7 @@ struct Account {
     // at the end, what is still held is taxed as if sold at the last close
     double final_tax(const Bar& last) {
         for (const Lot& lot : lots) {
-            book.add(lot.units * last.close - lot.paid, day_number(last.date) - lot.day > 365);
+            book.add(lot.units * last.close - lot.paid, last.day - lot.day > 365);
         }
         return book.close_year();
     }
@@ -163,6 +163,9 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
                     std::size_t trade_from, double band) {
     Result result;
     result.start_date = start_date(bars, trade_from);
+    result.dates.reserve(bars.size());
+    result.days.reserve(bars.size());
+    result.equity.reserve(bars.size());
     Account account{costs, TaxBook{costs.tax}};
     double want = 0;
     int year = 0, today = 0;
@@ -170,7 +173,7 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     for (std::size_t i = 0; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
         const int yesterday = today;
-        today = day_number(bar.date);
+        today = bar.day;
         if (i >= trade_from) {
             if (i > 0) {
                 account.cash *= growth(costs.annual_rf, today - yesterday);
@@ -204,6 +207,7 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
 
             const double equity = account.cash + account.units * bar.close;
             result.dates.push_back(bar.date);
+            result.days.push_back(bar.day);
             result.equity.push_back(equity);
             result.invested_sum += account.units * bar.close / equity;
         }
@@ -230,11 +234,14 @@ struct Series {
 Series series_of(const Result& result, double annual_rf) {
     Series series;
     if (result.equity.empty()) return series;
+    if (result.days.size() != result.equity.size()) {
+        throw std::invalid_argument("a result needs a day number for every value");
+    }
     series.value = {1.0};
     series.day = {static_cast<double>(day_number(result.start_date))};
     for (std::size_t i = 0; i < result.equity.size(); ++i) {
         series.value.push_back(result.equity[i]);
-        series.day.push_back(day_number(result.dates[i]));
+        series.day.push_back(result.days[i]);
     }
     series.plain.resize(result.equity.size());
     series.excess.resize(result.equity.size());
@@ -267,7 +274,7 @@ Metrics compute_metrics(const Result& result, double annual_rf) {
     metrics.max_drawdown = f.max_drawdown;
     metrics.exposure = result.invested_sum / static_cast<double>(n);
 
-    const int span = day_number(result.dates.back()) - day_number(result.start_date);
+    const int span = result.days.back() - day_number(result.start_date);
     if (span <= 0 || n < 2) return metrics;
     metrics.years = span / kDaysPerYear;
     metrics.periods_per_year = static_cast<double>(n) / metrics.years;
@@ -283,6 +290,20 @@ Metrics compute_metrics(const Result& result, double annual_rf) {
     const std::size_t tail = std::max<std::size_t>(1, n * 5 / 100);
     metrics.var95 = -sorted[tail - 1];
     for (std::size_t i = 0; i < tail; ++i) metrics.cvar95 -= sorted[i] / static_cast<double>(tail);
+    metrics.worst_day = -sorted.front();
+
+    const double mean = mean_of(sorted.data(), static_cast<int>(n));
+    double m2 = 0, m3 = 0, m4 = 0;
+    for (const double value : series.plain) {
+        const double away = value - mean;
+        m2 += away * away / static_cast<double>(n);
+        m3 += away * away * away / static_cast<double>(n);
+        m4 += away * away * away * away / static_cast<double>(n);
+    }
+    if (m2 > 1e-18) {
+        metrics.skew = m3 / std::pow(m2, 1.5);
+        metrics.excess_kurtosis = m4 / (m2 * m2) - 3;
+    }
 
     metrics.turnover = result.traded_sum / metrics.years;
 
@@ -290,7 +311,7 @@ Metrics compute_metrics(const Result& result, double annual_rf) {
     int high_day = day_number(result.start_date);
     bool under = false;
     for (std::size_t i = 0; i < n; ++i) {
-        const int day = day_number(result.dates[i]);
+        const int day = result.days[i];
         const bool recovered = result.equity[i] >= high;
         if (!recovered || under) {
             metrics.longest_drawdown_days =
@@ -312,6 +333,17 @@ Relative compare(const Result& result, const Result& benchmark, double annual_rf
     Relative relative;
     if (x.size() < 2) return relative;
     const double n = static_cast<double>(x.size());
+    const double per_year = compute_metrics(result, annual_rf).periods_per_year;
+    // the risk-free rate cancels, so this is the plain return above the benchmark's
+    std::vector<double> active(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) active[i] = x[i] - b[i];
+    const int count = static_cast<int>(active.size());
+    const double spread = sample_deviation(active.data(), count);
+    relative.tracking_error = spread * std::sqrt(per_year);
+    if (spread > 1e-12) {
+        relative.information_ratio =
+            mean_of(active.data(), count) / spread * std::sqrt(per_year);
+    }
     double mean_x = 0, mean_b = 0, covariance = 0, variance = 0;
     for (std::size_t i = 0; i < x.size(); ++i) {
         mean_x += x[i] / n;
@@ -323,8 +355,7 @@ Relative compare(const Result& result, const Result& benchmark, double annual_rf
     }
     if (variance <= 1e-18) return relative;
     relative.beta = covariance / variance;
-    relative.alpha = (mean_x - relative.beta * mean_b) *
-                     compute_metrics(result, annual_rf).periods_per_year;
+    relative.alpha = (mean_x - relative.beta * mean_b) * per_year;
     return relative;
 }
 

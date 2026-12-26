@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -105,19 +106,19 @@ void reports_the_next_signal() {
     check(result.next_share == 1 && result.trades.empty(), "says IN before any trade happens");
 }
 
-void never_looks_ahead() {
-    const std::vector<bt::Bar> all = random_bars(600);
-    const std::vector<bt::Bar> part(all.begin(), all.begin() + 450);
-    const std::vector<bt::SmaParams> grid = {{5, 20}, {10, 50}, {20, 100}};
-    bt::WalkForwardSma full(200, 50, grid, {}), cut(200, 50, grid, {});
-    const bt::Result a = bt::run_backtest(all, full, {}, 200);
-    const bt::Result b = bt::run_backtest(part, cut, {}, 200);
-    bool same = b.equity.size() == 250;
-    for (std::size_t i = 0; same && i < b.equity.size(); ++i) same = a.equity[i] == b.equity[i];
-    check(same, "removing future bars does not change past results");
-    check(!b.trades.empty(), "the lookahead test actually traded");
-    check(full.folds().size() == 9 && full.folds()[0].fitted_on == all[199].date,
+void walk_forward_refits_on_schedule() {
+    const std::vector<bt::Bar> bars = random_bars(600);
+    bt::WalkForwardSma walk(200, 50, {{5, 20}, {10, 50}, {20, 100}}, {});
+    bt::run_backtest(bars, walk, {}, 200);
+    check(walk.folds().size() == 9 && walk.folds()[0].fitted_on == bars[199].date,
           "refits on schedule, first fit uses only the first window");
+    bool refused = false;
+    try {
+        bt::WalkForwardSma(100, 50, {{5, 100}}, {});
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "the fit window must be longer than the slowest average");
 }
 
 void sma_matches_brute_force() {
@@ -137,17 +138,23 @@ void sma_matches_brute_force() {
     check(same, "running sums agree with a direct average");
 }
 
+// results written out by hand still need their day numbers
+bt::Result with_days(bt::Result r) {
+    for (const std::string& date : r.dates) r.days.push_back(bt::day_number(date));
+    return r;
+}
+
 void metrics_by_hand() {
     bt::Result r;
     r.start_date = "2020-01-01";
     r.dates = {"2020-07-01", "2021-01-01", "2021-07-01", "2021-12-31"};
     r.equity = {1.2, 0.9, 1.5, 0.75};
-    const bt::Metrics m = bt::compute_metrics(r);
+    const bt::Metrics m = bt::compute_metrics(with_days(r));
     check(near(m.max_drawdown, 0.5), "max drawdown from the peak");
     check(near(m.total_return, -0.25), "total return");
     check(near(m.cagr, std::pow(0.75, 365.25 / 730) - 1), "CAGR uses calendar time, not bars");
     r.equity = {1, 1, 1, 1};
-    check(bt::compute_metrics(r).sharpe == 0, "flat equity has zero Sharpe");
+    check(bt::compute_metrics(with_days(r)).sharpe == 0, "flat equity has zero Sharpe");
 }
 
 void dates_are_counted() {
@@ -192,6 +199,10 @@ void sizes_by_volatility() {
     // 20 returns of +1% and -1%: standard deviation is 0.01 * sqrt(20 / 19)
     const double expected = 0.10 / (0.01 * std::sqrt(20.0 / 19.0) * std::sqrt(252.0));
     check(shares[19] == 0 && near(shares[20], expected), "share is target over volatility");
+    bt::BuyAndHold inner;
+    bt::VolatilitySized roomy(inner, 5.0, 2);
+    for (const double close : {100.0, 101.0}) roomy.on_bar({"2020-01-10", close, close, close, close});
+    check(roomy.on_bar({"2020-01-10", 100, 100, 100, 100}) == 1, "a calm index is held in full");
 }
 
 bool rejects(const std::vector<std::string>& args) {
@@ -231,6 +242,11 @@ void options_are_checked() {
     check(rejects({"a.csv", "--from", "100"}), "too little history for the averages");
     check(rejects({"a.csv", "--wat", "1"}), "unknown option");
     check(rejects({"a.csv", "--refit"}), "missing value");
+    check(rejects({"a.csv", "--buy-bps", "ten"}), "text is not a number");
+    check(rejects({"a.csv", "--from", "600.5"}), "a count must be whole");
+    check(rejects({"a.csv", "--tax", "--capital", "0"}), "tax needs some starting money");
+    check(rejects({"a.csv", "--from", "200", "--csv", "x.csv"}), "no file before walk-forward can run");
+    check(rejects({}), "no data file");
 }
 
 void bootstrap_behaves() {
@@ -252,7 +268,7 @@ void risk_metrics_by_hand() {
     r.dates = {"2020-07-01", "2021-01-01", "2021-07-01", "2021-12-31"};
     r.equity = {1.2, 0.9, 1.5, 0.75};
     r.traded_sum = 4;
-    const bt::Metrics m = bt::compute_metrics(r);
+    const bt::Metrics m = bt::compute_metrics(with_days(r));
     const double mean = (0.2 - 0.25 + 2.0 / 3 - 0.5) / 4;
     const double downside = std::sqrt((0.25 * 0.25 + 0.5 * 0.5) / 4);
     check(near(m.sortino, mean / downside * std::sqrt(4 / (730 / 365.25))), "Sortino");
@@ -260,6 +276,20 @@ void risk_metrics_by_hand() {
     check(near(m.var95, 0.5) && near(m.cvar95, 0.5), "worst bar is the tail of four");
     check(m.longest_drawdown_days == 365, "longest time below a high");
     check(near(m.turnover, 4 / (730 / 365.25)), "turnover per year");
+    check(near(m.worst_day, 0.5), "worst day");
+    // one large loss among nine small gains, so skew and kurtosis can be worked out by hand
+    bt::Result crash;
+    crash.start_date = "2020-01-01";
+    double value = 1;
+    for (int day = 2; day <= 11; ++day) {
+        value *= day == 11 ? 0.91 : 1.01;
+        crash.dates.push_back("2020-01-" + std::string(day < 10 ? "0" : "") + std::to_string(day));
+        crash.equity.push_back(value);
+    }
+    const bt::Metrics c = bt::compute_metrics(with_days(crash));
+    // nine values of +0.01 and one of -0.09: mean 0, m2 = 9e-4, m3 = -7.2e-5, m4 = 6.57e-6
+    check(near(c.skew, -7.2e-5 / std::pow(9e-4, 1.5)), "one large loss skews left");
+    check(near(c.excess_kurtosis, 6.57e-6 / (9e-4 * 9e-4) - 3), "and fattens the tails");
 }
 
 void beta_and_alpha() {
@@ -268,10 +298,23 @@ void beta_and_alpha() {
     market.dates = half.dates = {"2020-01-02", "2020-01-03", "2020-01-06"};
     market.equity = {1.1, 0.99, 1.0395};
     half.equity = {1.05, 0.9975, 0.9975 * 1.025};
+    market = with_days(market);
+    half = with_days(half);
     check(near(bt::compare(market, market).beta, 1) && near(bt::compare(market, market).alpha, 0),
           "a benchmark against itself");
     check(near(bt::compare(half, market).beta, 0.5) && near(bt::compare(half, market).alpha, 0),
           "half the moves is beta one half, no alpha");
+    // returns differ by -5%, +5% and -2.5% a day
+    const double mean = -0.025 / 3;
+    const double spread = std::sqrt((std::pow(-0.05 - mean, 2) + std::pow(0.05 - mean, 2) +
+                                     std::pow(-0.025 - mean, 2)) / 2);
+    const double per_year = 3 / (5 / 365.25);
+    const bt::Relative r = bt::compare(half, market);
+    check(near(r.tracking_error, spread * std::sqrt(per_year)), "tracking error");
+    check(near(r.information_ratio, mean / spread * std::sqrt(per_year)), "information ratio");
+    check(bt::compare(market, market).tracking_error == 0 &&
+              bt::compare(market, market).information_ratio == 0,
+          "nothing to track against itself");
 }
 
 bool same_start(const bt::Result& full, const bt::Result& cut) {
@@ -282,22 +325,72 @@ bool same_start(const bt::Result& full, const bt::Result& cut) {
     return true;
 }
 
+// cutting the data anywhere leaves everything before the cut exactly as it was
 void every_rule_ignores_the_future() {
-    const std::vector<bt::Bar> all = random_bars(500);
-    const std::vector<bt::Bar> part(all.begin(), all.begin() + 350);
-    bt::BuyAndHold h1, h2;
-    check(same_start(bt::run_backtest(all, h1, {}), bt::run_backtest(part, h2, {})),
-          "buy-and-hold ignores the future");
-    bt::SmaCross s1(5, 20), s2(5, 20);
-    check(same_start(bt::run_backtest(all, s1, {}), bt::run_backtest(part, s2, {})),
-          "SMA ignores the future");
-    bt::Momentum m1(10), m2(10);
-    check(same_start(bt::run_backtest(all, m1, {}), bt::run_backtest(part, m2, {})),
-          "momentum ignores the future");
-    bt::SmaCross r1(5, 20), r2(5, 20);
-    bt::VolatilitySized v1(r1, 0.10), v2(r2, 0.10);
-    check(same_start(bt::run_backtest(all, v1, {}), bt::run_backtest(part, v2, {})),
-          "sizing ignores the future");
+    const std::vector<bt::Bar> all = random_bars(600);
+    const std::vector<bt::SmaParams> grid = {{5, 20}, {10, 50}, {20, 100}};
+    // the walk-forward refits after 200, 250, 300 ... bars, so these fall on and around refits
+    for (const std::ptrdiff_t cut : {349, 350, 351, 430, 599}) {
+        const std::vector<bt::Bar> part(all.begin(), all.begin() + cut);
+        bt::BuyAndHold h1, h2;
+        check(same_start(bt::run_backtest(all, h1, {}), bt::run_backtest(part, h2, {})),
+              "buy-and-hold ignores the future");
+        bt::SmaCross s1(5, 20), s2(5, 20);
+        check(same_start(bt::run_backtest(all, s1, {}), bt::run_backtest(part, s2, {})),
+              "SMA ignores the future");
+        bt::Momentum m1(10), m2(10);
+        check(same_start(bt::run_backtest(all, m1, {}), bt::run_backtest(part, m2, {})),
+              "momentum ignores the future");
+        bt::SmaCross r1(5, 20), r2(5, 20);
+        bt::VolatilitySized v1(r1, 0.10), v2(r2, 0.10);
+        check(same_start(bt::run_backtest(all, v1, {}), bt::run_backtest(part, v2, {})),
+              "sizing ignores the future");
+        bt::WalkForwardSma w1(200, 50, grid, {}), w2(200, 50, grid, {});
+        check(same_start(bt::run_backtest(all, w1, {}, 200), bt::run_backtest(part, w2, {}, 200)),
+              "walk-forward ignores the future");
+    }
+}
+
+// the resampling in sharpe_difference written out day by day, to check its shortcut
+bt::Interval day_by_day(const std::vector<double>& a, const std::vector<double>& b,
+                        std::size_t block, std::size_t resamples) {
+    const std::size_t n = a.size();
+    std::mt19937 rng(1);
+    std::vector<double> x(n), y(n), differences(resamples);
+    for (double& difference : differences) {
+        for (std::size_t i = 0; i < n;) {
+            const std::size_t from = rng() % n;
+            for (std::size_t k = 0; k < block && i < n; ++k, ++i) {
+                x[i] = a[(from + k) % n];
+                y[i] = b[(from + k) % n];
+            }
+        }
+        difference = bt::sharpe_ratio(x, 252) - bt::sharpe_ratio(y, 252);
+    }
+    std::sort(differences.begin(), differences.end());
+    const double last = static_cast<double>(resamples - 1);
+    return {differences[static_cast<std::size_t>(0.025 * last)],
+            differences[static_cast<std::size_t>(0.975 * last)]};
+}
+
+void bootstrap_shortcut_agrees() {
+    std::mt19937 rng(5);
+    std::normal_distribution<double> noise(0.0003, 0.012);
+    // a partial last block, and a series shorter than one block
+    for (const std::size_t n : {503u, 7u}) {
+        std::vector<double> a(n), b(n);
+        const std::vector<double> flat(n, 0.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            a[i] = noise(rng);
+            b[i] = noise(rng);
+        }
+        for (const std::vector<double>& other : {b, flat}) {
+            const bt::Interval quick = bt::sharpe_difference(a, other, 252, 20, 300);
+            const bt::Interval slow = day_by_day(a, other, 20, 300);
+            check(near(quick.low, slow.low) && near(quick.high, slow.high),
+                  "block totals give the same interval as going day by day");
+        }
+    }
 }
 
 bt::Result round_trip(const std::vector<bt::Bar>& bars, double capital) {
@@ -315,7 +408,7 @@ void taxes_gains() {
           "short-term gain is taxed at 20% plus cess");
 
     std::vector<bt::Bar> slow = kThree;
-    slow[2].date = "2021-06-01";
+    slow[2] = {"2021-06-01", 120, 131, 119, 130};
     check(round_trip(slow, 100000).tax_paid == 0, "small long-term gain is inside the allowance");
     check(near(round_trip(slow, 1e7).tax_paid, 0.13 * (gain - 0.0125)),
           "long-term gain above the allowance is taxed at 12.5% plus cess");
@@ -392,7 +485,7 @@ int main() {
     idle_cash_earns_the_risk_free_rate();
     held_units_earn_dividends();
     reports_the_next_signal();
-    never_looks_ahead();
+    walk_forward_refits_on_schedule();
     sma_matches_brute_force();
     metrics_by_hand();
     dates_are_counted();
@@ -403,6 +496,7 @@ int main() {
     rules_are_listed_once();
     falls_are_measured_from_the_highest_value_so_far();
     bootstrap_behaves();
+    bootstrap_shortcut_agrees();
     reads_csv();
     risk_metrics_by_hand();
     beta_and_alpha();

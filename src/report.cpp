@@ -38,14 +38,21 @@ void print_returns(const std::vector<Run>& runs, double rf) {
 }
 
 void print_risk(const std::vector<Run>& runs, double rf) {
-    std::printf("\n%-18s %7s %7s %10s %6s %6s %9s %5s %7s\n", "risk", "Sortino", "Calmar",
-                "underwater", "VaR95", "CVaR95", "turnover", "beta", "alpha");
+    std::printf("\n%-18s %7s %7s %10s %9s %6s %6s %6s %8s %9s\n", "risk", "Sortino", "Calmar",
+                "underwater", "worst day", "VaR95", "CVaR95", "skew", "kurtosis", "turnover");
     for (const Run& run : runs) {
         const Metrics m = compute_metrics(run.result, rf);
+        std::printf("%-18s %7.2f %7.2f %8d d %8.1f%% %5.1f%% %5.1f%% %6.2f %8.1f %7.1fx/y\n",
+                    run.name.c_str(), m.sortino, m.calmar, m.longest_drawdown_days,
+                    100 * m.worst_day, 100 * m.var95, 100 * m.cvar95, m.skew, m.excess_kurtosis,
+                    m.turnover);
+    }
+    std::printf("\n%-18s %5s %7s %14s %11s\n", "against holding", "beta", "alpha",
+                "tracking error", "info ratio");
+    for (const Run& run : runs) {
         const Relative r = compare(run.result, runs.front().result, rf);
-        std::printf("%-18s %7.2f %7.2f %8d d %5.1f%% %5.1f%% %7.1fx/y %5.2f %+6.1f%%\n",
-                    run.name.c_str(), m.sortino, m.calmar, m.longest_drawdown_days, 100 * m.var95,
-                    100 * m.cvar95, m.turnover, r.beta, 100 * r.alpha);
+        std::printf("%-18s %5.2f %+6.1f%% %13.1f%% %11.2f\n", run.name.c_str(), r.beta,
+                    100 * r.alpha, 100 * r.tracking_error, r.information_ratio);
     }
 }
 
@@ -98,7 +105,7 @@ void print_data_warnings(const std::vector<Bar>& bars) {
             ++odd;
         }
         if (i == 0) continue;
-        if (day_number(bar.date) - day_number(bars[i - 1].date) > 7) {
+        if (bar.day - bars[i - 1].day > 7) {
             if (++gaps <= 5) gap_dates += " " + bar.date;
         }
         if (std::fabs(bar.close / bars[i - 1].close - 1) > 0.10) {
@@ -206,6 +213,7 @@ void write_daily(const std::string& path, const std::vector<std::string>& dates,
 
 std::vector<std::vector<double>> values_of(const std::vector<Run>& runs) {
     std::vector<std::vector<double>> columns;
+    columns.reserve(runs.size());
     for (const Run& run : runs) columns.push_back(run.result.equity);
     return columns;
 }

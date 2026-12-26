@@ -21,10 +21,13 @@ WalkForwardSma::WalkForwardSma(std::size_t train, std::size_t refit, std::vector
 
 double WalkForwardSma::on_bar(const Bar& bar) {
     window_.push_back(bar);
-    if (window_.size() > train_) window_.erase(window_.begin());
     ++seen_;
 
-    if (seen_ >= train_ && (seen_ - train_) % refit_ == 0) return fit_and_signal();
+    if (seen_ >= train_ && (seen_ - train_) % refit_ == 0) {
+        // trimmed only here: dropping the oldest bar every day moved the whole window each time
+        window_.erase(window_.begin(), window_.end() - static_cast<std::ptrdiff_t>(train_));
+        return fit_and_signal();
+    }
     if (model_) return model_->on_bar(bar);
     return 0.0;
 }
