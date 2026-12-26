@@ -38,7 +38,7 @@ ctest --test-dir build
 ./build/backtester data/sample.csv          # made-up data, just to try it
 
 python3 -m venv .venv && . .venv/bin/activate
-pip install yfinance matplotlib
+pip install -r requirements.txt
 python3 scripts/fetch_nifty.py --end 2026-12-24
 ./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv --falls falls.csv --summary summary.csv
 python3 scripts/plot.py equity.csv falls.csv summary.csv chart.png
@@ -73,18 +73,22 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - `scripts/crosscheck.py` redoes three rules in Python and must match the C++ on every day.
 - The figures are written once, in `include/bt/figures.hpp`. The dashboard runs that same file,
   compiled to WebAssembly, so building the page needs clang and wasm-ld (`apt install clang lld`).
+- Every formula and assumption is in [docs/METHOD.md](docs/METHOD.md).
+- The daily job stops on a stale, short or implausible download and opens an issue. Jobs that
+  install packages cannot write to the repository. Versions are locked in `requirements.txt`
+  (rebuild it with `uv pip compile --universal --python-version 3.12 --generate-hashes`).
 
 ## Speed
 
 `./build/bench data/sample.csv` on a 2.3 GHz Xeon (1,500 made-up bars, one thread):
 
-| Work | Before | After |
+| Work | First version | Now |
 | --- | ---: | ---: |
-| One rule, per bar | 323 ns | 57 ns |
+| One rule, per bar | 323 ns | 45 ns |
 | Every rule, walk-forward included | 23 ms | 6 ms |
 
-Profiling showed that reading dates took most of the time: each call built an error message and three
-small strings. It now reads the digits directly and builds the message only for a bad date.
+Date parsing dominated the trading loop. A full report is mostly the bootstrap: dropping one remainder
+per resampled day and computing each mean once took it from 71 to 45 ms.
 
 ## What it does not do
 
@@ -93,4 +97,5 @@ small strings. It now reads the digits directly and builds the message only for 
 - Tax uses today's rates for every year and ignores the eight-year limit on losses. Flat fees
   such as depository charges are left out.
 - Free data with no licence, and only part of 2008.
-- GitHub may run the daily update late or skip it.
+- GitHub may run the daily update late or skip it, and it turns the schedule off after 60 days with no
+  activity in the repository. The page says so when its newest price is over a week old.
