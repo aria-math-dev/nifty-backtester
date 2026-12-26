@@ -11,10 +11,10 @@ namespace {
 
 constexpr double kDaysPerYear = 365.25;
 
-// What 1 unit of cash grows to between two dates.
-double cash_growth(double annual_rf, const std::string& from, const std::string& to) {
-    if (annual_rf == 0) return 1.0;
-    return std::pow(1 + annual_rf, (day_number(to) - day_number(from)) / kDaysPerYear);
+// What 1 rupee, or 1 unit, grows to between two dates at an annual rate.
+double growth(double annual_rate, const std::string& from, const std::string& to) {
+    if (annual_rate == 0) return 1.0;
+    return std::pow(1 + annual_rate, (day_number(to) - day_number(from)) / kDaysPerYear);
 }
 
 std::string start_date(const std::vector<Bar>& bars, std::size_t trade_from) {
@@ -40,8 +40,11 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     for (std::size_t i = 0; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
         if (i >= trade_from) {
-            // 1. Cash held since the previous close earns interest.
-            if (i > 0) cash *= cash_growth(costs.annual_rf, bars[i - 1].date, bar.date);
+            // 1. Since the previous close, cash earns interest and held units earn dividends.
+            if (i > 0) {
+                cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
+                units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
+            }
             // 2. Fill yesterday's decision at today's open.
             if (want_invested && units == 0.0) {
                 const double price = bar.open * (1 + slip);
@@ -80,7 +83,10 @@ Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& c
 
     for (std::size_t i = trade_from; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
-        if (i > 0) cash *= cash_growth(costs.annual_rf, bars[i - 1].date, bar.date);
+        if (i > 0) {
+            cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
+            units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
+        }
         const double value = cash + units * bar.open;
         if (units == 0.0 || std::fabs(units * bar.open / value - weight) > band) {
             const double change = weight * value / bar.open - units;  // + buys, - sells
@@ -117,7 +123,7 @@ std::vector<double> excess_returns(const Result& result, double annual_rf) {
     if (annual_rf == 0) return returns;
     for (std::size_t i = 0; i < returns.size(); ++i) {
         const std::string& before = i == 0 ? result.start_date : result.dates[i - 1];
-        returns[i] -= cash_growth(annual_rf, before, result.dates[i]) - 1.0;
+        returns[i] -= growth(annual_rf, before, result.dates[i]) - 1.0;
     }
     return returns;
 }

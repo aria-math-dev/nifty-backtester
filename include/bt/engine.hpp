@@ -14,6 +14,9 @@ struct Costs {
     double sell_bps = 10;
     double slippage_bps = 5;  // fill price moves against you by this much
     double annual_rf = 0;     // idle cash earns this; Sharpe is measured above it
+    // Units held grow at this annual rate, as if dividends were reinvested.
+    // For price-only data such as an index; it is an assumption, not real payouts.
+    double dividend_yield = 0;
 };
 
 struct Trade {

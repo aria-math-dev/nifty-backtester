@@ -17,6 +17,9 @@ const char* kUsage =
     "  --sell-bps N      charge on sells       (default 10)\n"
     "  --slippage-bps N  price slippage        (default 5)\n"
     "  --rf R            annual risk-free rate as a fraction (default 0; 6.5% is 0.065)\n"
+    "  --div-yield R     annual dividend yield added to price-only data (default 0)\n"
+    "  --from N          first bar to score (default --train). Below --train, only the\n"
+    "                    fixed rules run; at least 200\n"
     "  --train N         walk-forward fit window in bars (default 504)\n"
     "  --refit N         bars between refits             (default 126)\n"
     "  --folds           print the parameters chosen at each refit\n"
@@ -35,8 +38,9 @@ double to_number(const std::string& flag, const std::string& text, double limit)
         throw std::invalid_argument("bad number for " + flag + ": " + text);
     }
     if (value >= limit) {
-        if (flag == "--rf") {
-            throw std::invalid_argument("--rf is a fraction: use 0.065 for 6.5%, not " + text);
+        if (flag == "--rf" || flag == "--div-yield") {
+            throw std::invalid_argument(flag + " is a fraction: 0.065 means 6.5%, so " + text +
+                                        " is too large");
         }
         throw std::invalid_argument(flag + " is too large: " + text);
     }
@@ -76,7 +80,7 @@ int main(int argc, char** argv) {
     }
     try {
         bt::Costs costs;
-        std::size_t train = 504, refit = 126;
+        std::size_t train = 504, refit = 126, from = 0;
         bool show_folds = false;
         std::string csv_path;
 
@@ -92,6 +96,8 @@ int main(int argc, char** argv) {
             else if (flag == "--sell-bps") costs.sell_bps = to_number(flag, text, 10000);
             else if (flag == "--slippage-bps") costs.slippage_bps = to_number(flag, text, 10000);
             else if (flag == "--rf") costs.annual_rf = to_number(flag, text, 1);
+            else if (flag == "--div-yield") costs.dividend_yield = to_number(flag, text, 1);
+            else if (flag == "--from") from = to_count(flag, text);
             else if (flag == "--train") train = to_count(flag, text);
             else if (flag == "--refit") refit = to_count(flag, text);
             else if (flag == "--csv") csv_path = text;
@@ -107,30 +113,48 @@ int main(int argc, char** argv) {
             }
         }
         bt::WalkForwardSma walk(train, refit, grid, costs);
-        if (bars.size() <= train + 1) throw std::runtime_error("need more bars than --train");
 
-        // All strategies are compared over the same bars, after the first fit window.
+        // All strategies are compared over the same bars: by default those after the first
+        // fit window. An earlier start leaves no room to fit, so only fixed rules run.
+        constexpr std::size_t kLongestFixedWarmup = 200;
+        if (from == 0) from = train;
+        const bool with_walk = from >= train;
+        if (!with_walk && from < kLongestFixedWarmup) {
+            throw std::invalid_argument("--from must be at least 200 so the averages are ready");
+        }
+        if (!with_walk && !csv_path.empty()) {
+            throw std::invalid_argument("--csv needs --from at or after --train");
+        }
+        if (bars.size() <= from + 1) throw std::runtime_error("need more bars than --from");
+
         bt::BuyAndHold hold;
         bt::SmaCross sma(50, 200);
         bt::Momentum momentum(126);
 
         std::vector<Run> runs;
-        runs.push_back({"buy-and-hold", bt::run_backtest(bars, hold, costs, train)});
-        runs.push_back({"sma 50/200", bt::run_backtest(bars, sma, costs, train)});
-        runs.push_back({"momentum 126", bt::run_backtest(bars, momentum, costs, train)});
-        runs.push_back({"walk-forward sma", bt::run_backtest(bars, walk, costs, train)});
+        runs.push_back({"buy-and-hold", bt::run_backtest(bars, hold, costs, from)});
+        runs.push_back({"sma 50/200", bt::run_backtest(bars, sma, costs, from)});
+        runs.push_back({"momentum 126", bt::run_backtest(bars, momentum, costs, from)});
 
-        // Same average time in the market as walk-forward, with no timing at all.
-        // The share is only known after the run, so this is a yardstick, not a strategy.
-        const double share = bt::compute_metrics(runs.back().result).exposure;
-        const std::string mix_name = "fixed mix " + std::to_string(std::lround(100 * share)) + "%";
-        runs.push_back({mix_name, bt::run_fixed_mix(bars, share, costs, train)});
+        if (with_walk) {
+            runs.push_back({"walk-forward sma", bt::run_backtest(bars, walk, costs, from)});
+            // Same average time in the market as walk-forward, with no timing at all.
+            // The share is only known after the run, so this is a yardstick, not a strategy.
+            const double share = bt::compute_metrics(runs.back().result).exposure;
+            const std::string mix_name =
+                "fixed mix " + std::to_string(std::lround(100 * share)) + "%";
+            runs.push_back({mix_name, bt::run_fixed_mix(bars, share, costs, from)});
+        }
 
         const bt::Metrics base = bt::compute_metrics(runs.front().result, costs.annual_rf);
-        std::printf("%zu bars compared, %s to %s (%.1f years)\n", bars.size() - train,
-                    bars[train].date.c_str(), bars.back().date.c_str(), base.years);
-        std::printf("buy %.1f bps, sell %.1f bps, slippage %.1f bps, risk-free %.1f%%\n\n",
-                    costs.buy_bps, costs.sell_bps, costs.slippage_bps, 100 * costs.annual_rf);
+        std::printf("data: %zu bars, %s to %s\n", bars.size(), bars.front().date.c_str(),
+                    bars.back().date.c_str());
+        std::printf("%zu bars compared, %s to %s (%.1f years)\n", bars.size() - from,
+                    bars[from].date.c_str(), bars.back().date.c_str(), base.years);
+        std::printf("buy %.1f bps, sell %.1f bps, slippage %.1f bps, risk-free %.1f%%, "
+                    "dividend yield %.1f%%\n\n",
+                    costs.buy_bps, costs.sell_bps, costs.slippage_bps, 100 * costs.annual_rf,
+                    100 * costs.dividend_yield);
         std::printf("%-18s %9s %7s %7s %7s %6s %7s %9s %7s\n", "strategy", "return", "CAGR",
                     "vol", "Sharpe", "+/-", "maxDD", "invested", "trades");
         for (const Run& run : runs) {
@@ -153,11 +177,13 @@ int main(int argc, char** argv) {
                         m.sharpe - base.sharpe, gap.low, gap.high);
         }
 
-        double fitted = 0;
-        for (const bt::Fold& fold : walk.folds()) fitted += fold.train_sharpe;
-        fitted /= static_cast<double>(walk.folds().size());
-        std::printf("\nwalk-forward Sharpe: %.2f average on fitted data, %.2f on unseen data\n",
-                    fitted, bt::compute_metrics(runs[3].result, costs.annual_rf).sharpe);
+        if (with_walk) {
+            double fitted = 0;
+            for (const bt::Fold& fold : walk.folds()) fitted += fold.train_sharpe;
+            fitted /= static_cast<double>(walk.folds().size());
+            std::printf("\nwalk-forward Sharpe: %.2f average on fitted data, %.2f on unseen data\n",
+                        fitted, bt::compute_metrics(runs[3].result, costs.annual_rf).sharpe);
+        }
 
         std::size_t odd_rows = 0;
         for (const bt::Bar& bar : bars) {
@@ -171,7 +197,7 @@ int main(int argc, char** argv) {
                         odd_rows);
         }
 
-        if (show_folds) {
+        if (show_folds && with_walk) {
             std::printf("\nfitted on    fast  slow  in-sample Sharpe\n");
             for (const bt::Fold& fold : walk.folds()) {
                 std::printf("%s %5d %5d %9.2f\n", fold.fitted_on.c_str(), fold.params.fast,

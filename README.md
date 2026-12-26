@@ -3,6 +3,8 @@
 A small event-driven backtester in C++17 for long-or-cash strategies on daily bars, built to test
 NIFTY 50 ideas without fooling yourself.
 
+The code and this README were written by Claude, an AI, at my direction.
+
 ## Results on NIFTY 50
 
 Daily bars from Yahoo Finance (`^NSEI`), 12 Oct 2009 to 24 Dec 2026 (4224 bars, 17.2 years),
@@ -40,7 +42,8 @@ ctest --test-dir build --output-on-failure
 python3 -m venv .venv && . .venv/bin/activate
 pip install yfinance matplotlib
 python3 scripts/fetch_nifty.py                # writes data/nifty50.csv
-./build/backtester data/nifty50.csv --rf 0.065 --folds --csv equity.csv
+./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv
+./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --from 200   # earlier start
 python3 scripts/plot.py equity.csv chart.png
 ```
 
@@ -76,8 +79,8 @@ python3 scripts/plot.py equity.csv chart.png
 
 - The NIFTY 50 index itself cannot be bought. Real trading would use an ETF or futures, with
   tracking error, rolls and margin that are not modelled.
-- The index is a price index, so dividends are left out. Idle cash earns the `--rf` rate (0 by
-  default).
+- The index is a price index with no dividends. `--div-yield` adds a flat yield instead, which is
+  an assumption and not real payouts. Idle cash earns the `--rf` rate. Both are 0 by default.
 - Daily bars say nothing about latency or intraday execution. This is a research tool, not HFT.
 - No shorting, fractional units, no taxes on gains.
 - The intervals do not correct for having tried several rules. Trying many and keeping the best one

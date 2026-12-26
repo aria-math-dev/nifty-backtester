@@ -12,13 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: pip install yfinance matplotlib
-      - run: python3 scripts/fetch_nifty.py
+      - run: python3 scripts/fetch_nifty.py --end 2026-12-24
       - run: cmake -S . -B build && cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
       - shell: bash
         run: |
           mkdir -p out
-          ./build/backtester data/nifty50.csv --rf 0.065 --folds --csv out/equity.csv | tee out/results.txt
+          run() { ./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 "$@"; }
+          sha256sum data/nifty50.csv | tee out/results.txt
+          run --folds --csv out/equity.csv | tee -a out/results.txt
+          printf '\nFixed rules only, scored from bar 200 to take in more of 2008:\n' | tee -a out/results.txt
+          run --from 200 | tee -a out/results.txt
           python3 scripts/plot.py out/equity.csv out/performance.png
           { echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the chart and report to the results branch

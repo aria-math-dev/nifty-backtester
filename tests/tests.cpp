@@ -84,6 +84,19 @@ void idle_cash_earns_the_risk_free_rate() {
     check(bt::compute_metrics(r, costs.annual_rf).sharpe == 0, "cash alone has zero Sharpe");
 }
 
+void held_units_earn_dividends() {
+    const bt::Costs paying{0, 0, 0, 0, 0.013};
+    const double one_day = std::pow(1.013, 1 / 365.25);
+    // Bought at bar 1's open (110), so one night is held, into bar 2.
+    bt::BuyAndHold hold;
+    check(near(bt::run_backtest(kThree, hold, paying).equity.back(), 130 / 110.0 * one_day),
+          "units held overnight earn the yield");
+    Scripted out({false, false, false});
+    check(near(bt::run_backtest(kThree, out, paying).equity.back(), 1), "cash earns no dividends");
+    check(near(bt::run_fixed_mix(kThree, 1, paying).equity.back(), 130 / 100.0 * one_day * one_day),
+          "the fixed mix earns the yield too");
+}
+
 void never_looks_ahead() {
     const std::vector<bt::Bar> all = random_bars(600);
     const std::vector<bt::Bar> part(all.begin(), all.begin() + 450);
@@ -189,6 +202,7 @@ int main() {
     fills_at_next_open();
     charges_costs_and_slippage();
     idle_cash_earns_the_risk_free_rate();
+    held_units_earn_dividends();
     never_looks_ahead();
     sma_matches_brute_force();
     metrics_by_hand();
