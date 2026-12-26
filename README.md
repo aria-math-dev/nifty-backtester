@@ -10,7 +10,7 @@ risk-free 6.5%, costs 10 bps buy, 10 bps sell, 5 bps slippage. Table as of 26 De
 [backtest workflow](../../actions/workflows/backtest.yml) re-runs on code changes and publishes the
 chart and [full report](../../blob/results/results.txt) to the `results` branch.
 
-| Strategy | Return | CAGR | Volatility | Sharpe | Max drawdown | Trades | Sharpe minus buy-and-hold, 95% |
+| Strategy | Return | CAGR | Volatility | Sharpe | Max fall | Trades | Sharpe gap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
 | Buy and hold | 410.7% | 9.9% | 16.3% | 0.28 | 38.4% | 1 | |
 | SMA 50/200 | 168.4% | 5.9% | 12.3% | 0.02 | 39.4% | 25 | -0.56 to +0.04 |
@@ -24,7 +24,8 @@ chart and [full report](../../blob/results/results.txt) to the `results` branch.
 - **Walk-forward's timing added little.** The fixed mix is in the market just as much with no timing
   at all, and it had a higher return and Sharpe with slightly less volatility. Walk-forward's one
   edge is a shallower worst fall (17.9% against 25.4%).
-- **The gaps could still be luck.** Every interval includes zero.
+- **The gaps could still be luck.** "Sharpe gap" is the 95% interval for a strategy's Sharpe minus
+  buy-and-hold's, and every one includes zero.
 - **Fitting flatters.** The chosen SMA pairs averaged a Sharpe of 0.81 on the data they were fitted
   to and -0.01 on unseen data.
 
