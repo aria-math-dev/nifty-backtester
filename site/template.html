@@ -51,7 +51,9 @@
   .scroll { overflow-x: auto; }
   #log { min-height: 190px; }
   .chart #paused { position: absolute; right: 0; top: -14px; }
-  #log td:nth-child(2) { text-align: left; }
+  .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #log td + td { padding-left: 10px; }
+  #log td:nth-child(2) { text-align: left; white-space: normal; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; padding-left: 0; }
@@ -83,25 +85,27 @@
   <div class="chart">
     <p id="valueTitle"></p>
     <p id="paused" hidden>Paused while you point at it</p>
-    <svg id="value" role="img" aria-label="Value of one lakh over time"></svg>
+    <svg id="value" role="img" tabindex="0" aria-label="Value of one lakh over time"></svg>
     <p>Fall from the previous peak, percent. Drag either chart to zoom, double-click to reset.</p>
-    <svg id="draw" role="img" aria-label="Drawdown over time"></svg>
+    <svg id="draw" role="img" tabindex="0" aria-label="Drawdown over time"></svg>
     <div class="tip" id="tip"></div>
+    <p class="spoken" id="spoken" aria-live="polite"></p>
   </div>
 
   <h2 id="logTitle"></h2>
-  <p class="muted">On the top chart, a triangle pointing up is a buy and one pointing down is a sell. The latest
-  five are listed here. The index itself cannot be bought, so these are the rules' trades on paper.</p>
-  <div class="scroll" id="log"><table id="trades"></table></div>
+  <p class="muted">On the top chart, a triangle pointing up is a buy and one pointing down is a sell.</p>
+  <div class="scroll" id="log" tabindex="0" role="region" aria-label="Latest trades"><table id="trades"></table></div>
 
   <h2 id="statsTitle"></h2>
-  <p class="muted">The thickest line is plain holding, the one to beat. The dashed line holds a fixed share with no
-  timing. Select a name to show or hide its line.</p>
-  <div class="scroll"><table id="stats"></table></div>
+  <p class="muted">Select a name to show or hide its line. The dashed line holds a fixed share with no timing.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Figures by rule"><table id="stats"></table></div>
+
+  <h2>By calendar year</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Returns by year"><table id="years"></table></div>
 
   <h2>Forward record</h2>
   <p class="muted">What each rule said after each close. Entries are never edited.</p>
-  <div class="scroll"><table id="forward"></table></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Forward record"><table id="forward"></table></div>
 
   <footer>
     <p><span id="subtitle"></span> Daily data from Yahoo Finance. Idle cash earns <span id="rf"></span>
@@ -164,6 +168,18 @@ function metrics(v, a, b) {
 function fallsOf(values) {
   shared(figures.values(), values.length).set(values);
   return Array.from(shared(figures.falls_of(values.length), values.length), x => 100 * x);
+}
+
+// return of each calendar year in the range; the first and last can be part years
+function byYear(values, a, b) {
+  const out = [];
+  for (let i = a + 1, from = a; i <= b; i++) {
+    const year = DATA.dates[i].slice(0, 4);
+    if (i < b && DATA.dates[i + 1].slice(0, 4) === year) continue;
+    out.push({ year, from, to: i, total: values[i] / values[from] - 1 });
+    from = i;
+  }
+  return out;
 }
 
 function ticks(lo, hi, count) {
@@ -255,7 +271,12 @@ function indexAt(chart, clientX) {
 let dragFrom = null;
 
 function hover(chart, event) {
-  const i = indexAt(chart, event.clientX);
+  const panel = $("tip").parentElement.getBoundingClientRect();
+  point(indexAt(chart, event.clientX), event.clientX - panel.left, event.clientY - panel.top);
+}
+
+// crosshair on both charts and the figures for day i, in a box beside (px, py) inside the panel
+function point(i, px, py) {
   for (const c of geometry) {
     c.cross.setAttribute("x1", c.x(i)); c.cross.setAttribute("x2", c.x(i));
     c.cross.setAttribute("visibility", "visible");
@@ -272,11 +293,29 @@ function hover(chart, event) {
     key(s, row);
     el("span", { textContent: `${s.label}: \u20b9${(all[s.key][i] / all[s.key][view.a]).toFixed(2)} lakh` }, row);
   }
-  const panel = tip.parentElement.getBoundingClientRect();
   tip.style.display = "block";
-  const left = event.clientX - panel.left + 14;
-  tip.style.left = (left + tip.offsetWidth > panel.width ? left - tip.offsetWidth - 28 : left) + "px";
-  tip.style.top = (event.clientY - panel.top + 14) + "px";
+  const left = px + 14;
+  tip.style.left = (left + tip.offsetWidth > tip.parentElement.clientWidth ? left - tip.offsetWidth - 28 : left) + "px";
+  tip.style.top = (py + 14) + "px";
+}
+
+function unpoint() {
+  $("tip").style.display = "none";
+  for (const c of geometry) c.cross.setAttribute("visibility", "hidden");
+}
+
+let cursor = null;  // the day the keyboard is on
+const STEPS = { ArrowLeft: -1, ArrowRight: 1, PageDown: -21, PageUp: 21, Home: -Infinity, End: Infinity };
+function readByKey(which, event) {
+  if (event.key === "Escape") { cursor = null; unpoint(); return; }
+  const step = STEPS[event.key];
+  if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  if (frame) { stop(); render(); }
+  cursor = Math.min(view.shown, Math.max(view.a, (cursor ?? view.shown) + step));
+  const chart = geometry[which], panel = $("tip").parentElement.getBoundingClientRect();
+  point(cursor, chart.x(cursor), chart.node.getBoundingClientRect().top - panel.top);
+  $("spoken").textContent = Array.from($("tip").children, row => row.textContent).join(". ");
 }
 
 function key(s, parent) {
@@ -300,7 +339,8 @@ function markTrades(chart, lines, trades) {
 }
 
 function listTrades(trades) {
-  $("logTitle").textContent = `${trades.length} trades up to ${niceDate(DATA.dates[view.shown])}`;
+  const n = trades.length, noun = n === 1 ? "trade" : "trades";
+  $("logTitle").textContent = `${n > 5 ? "Last 5 of " : ""}${n} ${noun} up to ${niceDate(DATA.dates[view.shown])}`;
   const table = $("trades");
   table.replaceChildren();
   for (const t of trades.sort((p, q) => q.i - p.i).slice(0, 5)) {
@@ -314,6 +354,26 @@ function listTrades(trades) {
   }
 }
 
+let yearsFor = "";  // the year table only changes with the range or the costs, not on every frame
+function listYears(all) {
+  const { a, b } = view, wanted = `${a} ${b} ${view.preset}`;
+  if (wanted === yearsFor) return;
+  yearsFor = wanted;
+  const table = $("years");
+  table.replaceChildren();
+  const head = el("tr", {}, table);
+  el("th", { textContent: "Year" }, head);
+  for (const s of SERIES) el("th", { textContent: s.label }, head);
+  const columns = SERIES.map(s => byYear(all[s.key], a, b));
+  const part = i => niceDate(DATA.dates[i]).replace(/ \d{4}$/, "");
+  columns[0].forEach((y, k) => {
+    const row = el("tr", {}, table);
+    const from = k === 0 ? ` from ${part(y.from)}` : "", to = k === columns[0].length - 1 ? ` to ${part(y.to)}` : "";
+    el("td", { textContent: y.year + from + to }, row);
+    for (const column of columns) el("td", { textContent: pct(column[k].total) }, row);
+  });
+}
+
 function render() {
   const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
   const values = shown.map(s => ({ color: s.color, dashed: s.dashed,
@@ -325,6 +385,13 @@ function render() {
     drawChart($("value"), 320, values, t => +t.toFixed(2), true, true),
     drawChart($("draw"), 170, falls, t => +t.toFixed(0), false, false),
   ];
+  listYears(all);
+  // what each chart shows, for those who cannot see it
+  $("value").setAttribute("aria-label", `What one lakh became by ${niceDate(DATA.dates[b])}: ` +
+    shown.map((s, k) => `${s.label} ${values[k].ys.at(-1).toFixed(2)} lakh`).join(", ") +
+    ". Arrow keys read single days.");
+  $("draw").setAttribute("aria-label", "Largest fall from a peak: " +
+    shown.map((s, k) => `${s.label} ${(-Math.min(...falls[k].ys)).toFixed(1)} percent`).join(", ") + ".");
   const trades = tradesDrawn();
   markTrades(geometry[0], new Map(shown.map((s, k) => [s.key, values[k].ys])), trades);
   listTrades(trades);
@@ -338,13 +405,11 @@ function render() {
         stop();
         view.a = Math.min(from, to); view.b = view.shown = Math.max(from, to); view.range = "";
         render();
+        save();
       }
     });
     chart.hit.addEventListener("dblclick", () => setRange("All"));
-    chart.hit.addEventListener("pointerleave", () => {
-      $("tip").style.display = "none";
-      for (const c of geometry) c.cross.setAttribute("visibility", "hidden");
-    });
+    chart.hit.addEventListener("pointerleave", unpoint);
   }
   // The finding in words, for whatever range and costs are selected.
   const grown = id => all[id][b] / all[id][a];
@@ -371,10 +436,10 @@ function render() {
     toggle.append(s.label);
     toggle.dataset.rule = s.key;
     toggle.setAttribute("aria-pressed", s.on);
-    toggle.onclick = () => { s.on = !s.on; render(); };
+    toggle.onclick = () => { s.on = !s.on; render(); save(); };
     if (focused === s.key) toggle.focus();
     const num = v => v === null ? "\u2014" : v.toFixed(2);
-    for (const t of [nextMove(s), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
+    for (const t of [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
                      num(q.sortino), num(q.calmar)]) el("td", { textContent: t }, row);
   }
   for (const button of $("ranges").children) {
@@ -393,7 +458,33 @@ function setRange(name) {
   stop();
   view.a = rangeStart(name); view.b = view.shown = last; view.range = name;
   render();
+  save();
   if (playing) play();
+}
+
+// the range, costs and visible rules live in the link, so a view can be bookmarked or sent
+function save() {
+  const q = new URLSearchParams({ costs: view.preset, show: SERIES.filter(s => s.on).map(s => s.key).join(".") });
+  if (view.range) q.set("range", view.range);
+  else { q.set("from", DATA.dates[view.a]); q.set("to", DATA.dates[view.b]); }
+  history.replaceState(null, "", "#" + q);
+}
+
+// anyone can type anything after the #, so only known values are taken
+function restore() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (DATA.presets.some(p => p.id === q.get("costs"))) view.preset = q.get("costs");
+  if (q.has("show")) {
+    const on = q.get("show").split(".");
+    for (const s of SERIES) s.on = on.includes(s.key);
+  }
+  const a = DATA.dates.indexOf(q.get("from")), b = DATA.dates.indexOf(q.get("to"));
+  const name = q.get("range");
+  if (["All", "5Y", "1Y", "Since live"].includes(name) && (name !== "Since live" || liveStart >= 0)) {
+    view.a = rangeStart(name); view.range = name;
+  } else if (a >= 0 && b - a >= 5) {
+    view.a = a; view.b = view.shown = b; view.range = "";
+  }
 }
 
 const SECONDS = 30, REST = 3;  // one pass whatever the range, then a pause on the finished chart
@@ -422,15 +513,18 @@ function play() {
   $("play").textContent = "Stop";
 }
 
-function nextMove(s) {
-  const signal = DATA.signals[s.key] || "";
+// the program writes IN, OUT or HOLD 57%
+function inWords(signal) {
   if (signal.startsWith("HOLD ")) return signal.slice(5) + " in";
   return signal === "IN" ? "In" : "Cash";
 }
 
 function setup() {
   $("subtitle").textContent = `Data to ${niceDate(DATA.dates[last])}, updated after each market close.`;
-  if (DATA.note) { $("note").hidden = false; $("note").textContent = DATA.note; }
+  const age = Math.floor(Date.now() / 864e5 - day[last]);
+  const stale = age > 7  // no market holiday is that long
+    ? `The newest price here is ${age} days old. The daily update may have stopped.` : "";
+  if (DATA.note || stale) { $("note").hidden = false; $("note").textContent = DATA.note || stale; }
   $("rf").textContent = pct(DATA.rf);
   $("div").textContent = pct(DATA.div);
 
@@ -449,7 +543,10 @@ function setup() {
   }
   for (const p of DATA.presets) el("option", { value: p.id, textContent: p.label }, $("costs"));
   $("costs").value = view.preset;
-  $("costs").onchange = e => { view.preset = e.target.value; render(); };
+  $("costs").onchange = e => { view.preset = e.target.value; render(); save(); };
+  $("value").addEventListener("keydown", e => readByKey(0, e));
+  $("draw").addEventListener("keydown", e => readByKey(1, e));
+  for (const id of ["value", "draw"]) $(id).addEventListener("blur", () => { cursor = null; unpoint(); });
 
   const table = $("forward"), head = el("tr", {}, table);
   el("th", { textContent: "After close of" }, head);
@@ -461,7 +558,7 @@ function setup() {
     el("td", { textContent: niceDate(d) }, tr);
     for (const s of SERIES) {
       const hit = rows.find(r => r.strategy === s.key);
-      el("td", { textContent: hit ? hit.signal.replace("HOLD ", "") : "" }, tr);
+      el("td", { textContent: hit ? inWords(hit.signal) : "" }, tr);
     }
     el("td", { textContent: new Date(rows[0].recorded_at).toLocaleString("en-GB",
       { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }, tr);
@@ -469,6 +566,7 @@ function setup() {
   if (!days.length) el("td", { textContent: "Nothing recorded yet.", colSpan: SERIES.length + 2 }, el("tr", {}, table));
 }
 
+restore();
 setup();
 render();
 addEventListener("resize", render);
