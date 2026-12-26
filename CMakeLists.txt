@@ -7,7 +7,8 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/walk_forward.cpp)
+add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/walk_forward.cpp
+            src/app.cpp src/report.cpp)
 target_include_directories(bt PUBLIC include)
 target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic)
 

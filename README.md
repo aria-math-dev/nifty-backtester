@@ -37,8 +37,8 @@ ctest --test-dir build
 python3 -m venv .venv && . .venv/bin/activate
 pip install yfinance matplotlib
 python3 scripts/fetch_nifty.py --end 2026-12-24
-./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv
-python3 scripts/plot.py equity.csv chart.png
+./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv --summary summary.csv
+python3 scripts/plot.py equity.csv summary.csv chart.png
 ```
 
 Other options:
@@ -65,13 +65,16 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 
 - A rule sees one day's close and trades at the next day's open, so it cannot see the future.
 - Walk-forward picks the SMA pair from the last 504 days, again every 126 days.
+- One trading loop serves every rule: a rule only says what share of the money to hold.
+- A tax bill is paid from cash, then by selling the oldest units.
 - `scripts/crosscheck.py` redoes three rules in Python and must match the C++ on every day.
+- `tests/test_page.mjs` fails if the dashboard's formulas drift from the program's.
 
 ## What it does not do
 
 - One asset at a time, daily bars. No shorting or borrowing.
 - The index cannot be bought; a real fund has tracking error.
-- Tax uses today's rates for every year, ignores the eight-year limit on losses, and skips the
-  fixed mix. Flat fees such as depository charges are left out.
+- Tax uses today's rates for every year and ignores the eight-year limit on losses. Flat fees
+  such as depository charges are left out.
 - Free data with no licence, and only part of 2008.
 - GitHub may run the daily update late or skip it.

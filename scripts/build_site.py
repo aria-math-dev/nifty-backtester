@@ -55,26 +55,30 @@ def main() -> None:
     # The loader skips rows with no prices, so do the same here.
     price_dates = [row["Date"][:10] for row in read_rows(args.data)
                    if row["Close"] not in ("", "null")]
-    presets, signals, dates = [], [], []
+    presets, signals, dates, rules = [], [], [], []
     with tempfile.TemporaryDirectory() as temp:
         for ident, label, buy, sell, slippage in PRESETS:
             equity_path = pathlib.Path(temp) / f"{ident}.csv"
             signal_path = pathlib.Path(temp) / f"{ident}-signals.csv"
+            summary_path = pathlib.Path(temp) / f"{ident}-summary.csv"
             subprocess.run(
                 [args.binary, str(args.data), "--rf", str(RF), "--div-yield", str(DIV),
                  "--buy-bps", str(buy), "--sell-bps", str(sell),
                  "--slippage-bps", str(slippage),
-                 "--csv", str(equity_path), "--signals", str(signal_path)],
+                 "--csv", str(equity_path), "--signals", str(signal_path),
+                 "--summary", str(summary_path)],
                 check=True, stdout=subprocess.DEVNULL)
             rows = read_rows(equity_path)
             # Every curve starts at 1 on the close before the first scored day.
             first = price_dates.index(rows[0]["date"])
             dates = [price_dates[first - 1]] + [row["date"] for row in rows]
-            series = {key: [1] + [float(row[key]) for row in rows]
+            series = {key: [1] + [round(float(row[key]), 6) for row in rows]
                       for key in rows[0] if key != "date"}
             presets.append({"id": ident, "label": label, "series": series})
             if ident == "base":
                 signals = read_rows(signal_path)
+                rules = [{"key": row["strategy"], "name": row["name"], "kind": row["kind"],
+                          "shown": row["shown"] == "1"} for row in read_rows(summary_path)]
 
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     forward = record(args.record, signals, now) if args.record else []
@@ -83,6 +87,7 @@ def main() -> None:
         "div": DIV,
         "note": args.note,
         "dates": dates,
+        "rules": rules,
         "presets": presets,
         "signals": {row["strategy"]: row["signal"] for row in signals},
         "forward": forward,

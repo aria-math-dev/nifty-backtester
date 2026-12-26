@@ -23,11 +23,11 @@ class WalkForwardSma : public Strategy {
 public:
     WalkForwardSma(std::size_t train, std::size_t refit, std::vector<SmaParams> grid,
                    const Costs& costs);
-    bool on_bar(const Bar& bar) override;
+    double on_bar(const Bar& bar) override;
     const std::vector<Fold>& folds() const { return folds_; }
 
 private:
-    bool fit_and_signal();
+    double fit_and_signal();
 
     std::size_t train_, refit_, warmup_ = 0, seen_ = 0;
     std::vector<SmaParams> grid_;

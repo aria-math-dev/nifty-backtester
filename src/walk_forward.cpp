@@ -19,17 +19,17 @@ WalkForwardSma::WalkForwardSma(std::size_t train, std::size_t refit, std::vector
     }
 }
 
-bool WalkForwardSma::on_bar(const Bar& bar) {
+double WalkForwardSma::on_bar(const Bar& bar) {
     window_.push_back(bar);
     if (window_.size() > train_) window_.erase(window_.begin());
     ++seen_;
 
     if (seen_ >= train_ && (seen_ - train_) % refit_ == 0) return fit_and_signal();
     if (model_) return model_->on_bar(bar);
-    return false;
+    return 0.0;
 }
 
-bool WalkForwardSma::fit_and_signal() {
+double WalkForwardSma::fit_and_signal() {
     Fold best;
     bool found = false;
     for (const SmaParams& p : grid_) {
@@ -44,7 +44,7 @@ bool WalkForwardSma::fit_and_signal() {
     folds_.push_back(best);
 
     model_ = std::make_unique<SmaCross>(best.params.fast, best.params.slow);
-    bool signal = false;
+    double signal = 0;
     for (const Bar& past : window_) signal = model_->on_bar(past);
     return signal;
 }

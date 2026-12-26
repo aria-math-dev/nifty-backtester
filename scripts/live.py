@@ -60,7 +60,9 @@ def show(binary) -> None:
     print(f"NIFTY 50  {now_bar[4]:,.2f}  at {stamp} IST (may be delayed)")
     print(f"  {'rule':<14}{'last close':<12}if it closed here")
     for name, signal in before.items():
-        flag = "   <- would change" if if_closed_now[name] != signal and name != "fixed_mix" else ""
+        # the fixed mix share drifts a little with every new day, which is not a signal
+        changed = if_closed_now[name] != signal and not signal.startswith("HOLD")
+        flag = "   <- would change" if changed else ""
         print(f"  {name:<14}{signal:<12}{if_closed_now[name]}{flag}")
 
 

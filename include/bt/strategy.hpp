@@ -6,21 +6,31 @@
 
 namespace bt {
 
+// A rule sees one closed day and says what share of the money to hold, from 0 to 1.
 class Strategy {
 public:
     virtual ~Strategy() = default;
-    virtual bool on_bar(const Bar& bar) = 0;
+    virtual double on_bar(const Bar& bar) = 0;
 };
 
-class BuyAndHold : public Strategy {
+class FixedShare : public Strategy {
 public:
-    bool on_bar(const Bar&) override { return true; }
+    explicit FixedShare(double share) : share_(share) {}
+    double on_bar(const Bar&) override { return share_; }
+
+private:
+    double share_;
+};
+
+class BuyAndHold : public FixedShare {
+public:
+    BuyAndHold() : FixedShare(1.0) {}
 };
 
 class SmaCross : public Strategy {
 public:
     SmaCross(int fast, int slow);
-    bool on_bar(const Bar& bar) override;
+    double on_bar(const Bar& bar) override;
 
 private:
     std::size_t fast_, slow_;
@@ -31,11 +41,25 @@ private:
 class Momentum : public Strategy {
 public:
     explicit Momentum(int lookback);
-    bool on_bar(const Bar& bar) override;
+    double on_bar(const Bar& bar) override;
 
 private:
     std::size_t lookback_;
     std::deque<double> closes_;
+};
+
+// Another rule's share, cut down when the index has been jumpy.
+class VolatilitySized : public Strategy {
+public:
+    VolatilitySized(Strategy& rule, double target, std::size_t window = 20);
+    double on_bar(const Bar& bar) override;
+
+private:
+    Strategy& rule_;
+    double target_;
+    std::size_t window_;
+    std::deque<double> returns_;
+    double previous_close_ = 0;
 };
 
 }  // namespace bt

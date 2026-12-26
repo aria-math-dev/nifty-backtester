@@ -22,14 +22,14 @@ jobs:
           mkdir -p out
           run() { ./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 "$@"; }
           sha256sum data/nifty50.csv | tee out/results.txt
-          run --folds --sizing --years --csv out/equity.csv | tee -a out/results.txt
+          run --folds --sizing --years --csv out/equity.csv --summary out/summary.csv | tee -a out/results.txt
           printf '\nFixed rules only, scored from bar 200 to take in more of 2008:\n' | tee -a out/results.txt
           run --from 200 | tee -a out/results.txt
           printf '\nAfter Indian ETF charges and capital gains tax, with the SMA pair grid:\n' | tee -a out/results.txt
           run --tax --grid --buy-bps 1.9 --sell-bps 0.5 | tee -a out/results.txt
           printf '\n' | tee -a out/results.txt
           python3 scripts/markets.py --end 2026-12-24 | tee -a out/results.txt
-          python3 scripts/plot.py out/equity.csv out/performance.png
+          python3 scripts/plot.py out/equity.csv out/summary.csv out/performance.png
           { echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the chart and report to the results branch
         shell: bash

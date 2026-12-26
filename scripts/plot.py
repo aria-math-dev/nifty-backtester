@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Chart value and drawdown from `backtester --csv` output (needs matplotlib)."""
+"""Chart value and drawdown from backtester output (needs matplotlib).
+
+Usage: python3 scripts/plot.py equity.csv summary.csv chart.png   (from --csv and --summary)
+"""
 import csv
 import datetime
 import sys
@@ -9,12 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Colour follows the strategy, never its rank.
-SERIES = [
-    ("buy_and_hold", "Buy and hold", "#257de0"),
-    ("walk_forward", "Walk-forward SMA", "#f47230"),
-    ("fixed_mix", "Fixed mix, same time invested", "#00b894"),
-]
+COLOURS = ["#257de0", "#f47230", "#00b894"]  # for the rules the program marks as shown
 INK, MUTED, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
@@ -26,15 +24,18 @@ def drawdown(values):
     return out
 
 
-def main(source: str, target: str) -> None:
+def main(source: str, summary: str, target: str) -> None:
     with open(source, newline="") as file:
         rows = list(csv.DictReader(file))
+    with open(summary, newline="") as file:
+        shown = [row for row in csv.DictReader(file) if row["shown"] == "1"]
     dates = [datetime.date.fromisoformat(row["date"]) for row in rows]
 
     figure, (top, bottom) = plt.subplots(
         2, 1, figsize=(10, 7), sharex=True, gridspec_kw={"height_ratios": [3, 2]})
     ends = []
-    for column, label, colour in SERIES:
+    for rule, colour in zip(shown, COLOURS):
+        column, label = rule["strategy"], rule["name"]
         values = [float(row[column]) for row in rows]
         top.plot(dates, values, color=colour, linewidth=1.5, label=label)
         bottom.plot(dates, drawdown(values), color=colour, linewidth=1.0)
@@ -65,6 +66,6 @@ def main(source: str, target: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3])

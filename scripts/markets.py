@@ -17,11 +17,10 @@ MARKETS = [
     ("FTSE 100", "^FTSE", 0.02),
     ("Nikkei 225", "^N225", 0.001),
 ]
-RULES = ["buy_and_hold", "sma_50_200", "momentum_126", "walk_forward"]
 
 
 def sharpes(symbol, rf, args, folder):
-    """Download one market and return {rule: Sharpe}."""
+    """Download one market and return {(name, kind): Sharpe}."""
     data = folder / (symbol.strip("^").replace(".", "_") + ".csv")
     summary = data.with_suffix(".summary.csv")
     subprocess.run([sys.executable, str(ROOT / "scripts" / "fetch_nifty.py"), "--symbol", symbol,
@@ -30,7 +29,8 @@ def sharpes(symbol, rf, args, folder):
     subprocess.run([args.binary, str(data), "--rf", str(rf), "--summary", str(summary)],
                    check=True, stdout=subprocess.DEVNULL)
     with open(summary, newline="") as file:
-        return {row["strategy"]: float(row["sharpe"]) for row in csv.DictReader(file)}
+        return {(row["name"], row["kind"]): float(row["sharpe"])
+                for row in csv.DictReader(file) if row["kind"] != "yardstick"}
 
 
 def main():
@@ -43,20 +43,21 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
 
     print("Sharpe ratio by market (price only)")
-    print(f"{'market':<16}" + "".join(f"{rule:>14}" for rule in RULES))
-    wins = {rule: 0 for rule in RULES[1:]}
-    done = 0
+    wins, done = {}, 0
     for name, symbol, rf in MARKETS:
         try:
             result = sharpes(symbol, rf, args, folder)
         except subprocess.CalledProcessError:
             print(f"{name:<16}  failed, see the error above")
             continue
+        if done == 0:
+            print(f"{'market':<16}" + "".join(f"{rule:>18}" for rule, kind in result))
         done += 1
-        print(f"{name:<16}" + "".join(f"{result[rule]:>14.2f}" for rule in RULES))
-        for rule in wins:
-            if result[rule] > result["buy_and_hold"]:
-                wins[rule] += 1
+        print(f"{name:<16}" + "".join(f"{value:>18.2f}" for value in result.values()))
+        held = next(value for (rule, kind), value in result.items() if kind == "benchmark")
+        for (rule, kind), value in result.items():
+            if kind == "rule":
+                wins[rule] = wins.get(rule, 0) + (value > held)
     if done == 0:
         sys.exit("no market could be run")
     for rule, count in wins.items():

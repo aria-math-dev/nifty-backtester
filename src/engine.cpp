@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <stdexcept>
 
 #include "bt/stats.hpp"
@@ -59,150 +60,161 @@ std::string start_date(const std::vector<Bar>& bars, std::size_t trade_from) {
     return bars[std::min(trade_from, bars.size()) - 1].date;
 }
 
+// What is left of one purchase. Sales use up the oldest first, as Indian tax rules do.
+struct Lot {
+    double units;
+    double paid;
+    int day;
+};
+
+// The only place cash and units change hands.
+struct Account {
+    const Costs& costs;
+    TaxBook book;
+    double cash = 1.0;
+    double units = 0.0;
+    std::deque<Lot> lots{};
+
+    double sell_price(const Bar& bar) const {
+        return bar.open * (1 - costs.slippage_bps / 10000.0);
+    }
+
+    Trade buy(double wanted, const Bar& bar) {
+        const double price = bar.open * (1 + costs.slippage_bps / 10000.0);
+        const double rate = costs.buy_bps / 10000.0;
+        const double affordable = std::max(cash, 0.0) / (price * (1 + rate));
+        double bought = wanted;
+        double paid = wanted * price * (1 + rate);
+        if (wanted >= affordable) {  // no borrowing
+            bought = affordable;
+            paid = cash;
+        }
+        if (bought <= 0) return {};
+        cash -= paid;
+        units += bought;
+        lots.push_back({bought, paid, day_number(bar.date)});
+        return {bar.date, true, price, bought, bought * price * rate};
+    }
+
+    Trade sell(double wanted, const Bar& bar) {
+        const double price = sell_price(bar);
+        const double rate = costs.sell_bps / 10000.0;
+        const bool everything = wanted >= units * (1 - 1e-12);
+        double sold = wanted;
+        if (everything) sold = units;
+        const double cost = sold * price * rate;
+        cash += sold * price - cost;
+        book_sale(sold, price * (1 - rate), day_number(bar.date));
+        units -= sold;
+        if (everything) {
+            units = 0;
+            lots.clear();
+        }
+        return {bar.date, false, price, sold, cost};
+    }
+
+    void book_sale(double sold, double net_price, int day) {
+        while (sold > 0 && !lots.empty()) {
+            Lot& lot = lots.front();
+            const double taken = std::min(sold, lot.units);
+            const double paid = lot.paid * (taken / lot.units);
+            book.add(taken * net_price - paid, day - lot.day > 365);
+            lot.units -= taken;
+            lot.paid -= paid;
+            sold -= taken;
+            if (lot.units <= 0) lots.pop_front();
+        }
+    }
+
+    // reinvested dividends add units to every lot
+    void grow(double factor) {
+        units *= factor;
+        for (Lot& lot : lots) lot.units *= factor;
+    }
+
+    // the tax bill comes out of cash first, then out of a sale
+    Trade pay(double due, const Bar& bar) {
+        Trade trade;
+        const double shortfall = due - cash;
+        if (shortfall > 0 && units > 0) {
+            trade = sell(shortfall / (sell_price(bar) * (1 - costs.sell_bps / 10000.0)), bar);
+        }
+        cash -= due;
+        return trade;
+    }
+
+    // at the end, what is still held is taxed as if sold at the last close
+    double final_tax(const Bar& last) {
+        for (const Lot& lot : lots) {
+            book.add(lot.units * last.close - lot.paid, day_number(last.date) - lot.day > 365);
+        }
+        return book.close_year();
+    }
+};
+
+void record(Result& result, const Trade& trade, double value_before) {
+    if (trade.units <= 0) return;
+    result.traded_sum += trade.units * trade.price / value_before;
+    result.trades.push_back(trade);
+}
+
 }  // namespace
 
 Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Costs& costs,
-                    std::size_t trade_from) {
-    const double buy_rate = costs.buy_bps / 10000.0;
-    const double sell_rate = costs.sell_bps / 10000.0;
-    const double slip = costs.slippage_bps / 10000.0;
-
+                    std::size_t trade_from, double band) {
     Result result;
     result.start_date = start_date(bars, trade_from);
-    double cash = 1.0;
-    double units = 0.0;
-    bool want_invested = false;
-    TaxBook book{costs.tax};
-    double basis = 0;
-    int bought_on = 0, year = 0;
+    Account account{costs, TaxBook{costs.tax}};
+    double want = 0;
+    int year = 0;
 
     for (std::size_t i = 0; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
         if (i >= trade_from) {
             if (i > 0) {
-                cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
-                units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
+                account.cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
+                account.grow(growth(costs.dividend_yield, bars[i - 1].date, bar.date));
             }
             if (costs.tax.on) {
                 const int now = financial_year(bar.date);
                 if (year != 0 && now != year) {
-                    const double due = book.close_year();
-                    if (units > 0.0) {
-                        const double sold = due / bar.open;
-                        basis *= 1 - sold / units;
-                        units -= sold;
-                    } else {
-                        cash -= due;
-                    }
+                    const double due = account.book.close_year();
+                    const double cash = account.cash, units = account.units;
+                    const Trade trade = account.pay(due, bar);
+                    record(result, trade, cash + units * trade.price);
                     result.tax_paid += due;
                 }
                 year = now;
             }
-            if (want_invested && units == 0.0) {
-                const double price = bar.open * (1 + slip);
-                units = cash / (price * (1 + buy_rate));
-                basis = cash;
-                bought_on = day_number(bar.date);
-                result.traded_sum += units * price / cash;
-                result.trades.push_back({bar.date, true, price, units, units * price * buy_rate});
-                cash = 0.0;
-            } else if (!want_invested && units > 0.0) {
-                const double price = bar.open * (1 - slip);
-                const double cost = units * price * sell_rate;
-                result.traded_sum += units * price / (cash + units * price);
-                cash += units * price - cost;
-                book.add(units * price - cost - basis, day_number(bar.date) - bought_on > 365);
-                result.trades.push_back({bar.date, false, price, units, cost});
-                units = 0.0;
+
+            const double value = account.cash + account.units * bar.open;
+            const double held = account.units * bar.open / value;
+            const bool from_nothing = account.units == 0 && want > 0;
+            const bool to_nothing = account.units > 0 && want == 0;
+            if (from_nothing || to_nothing || std::fabs(held - want) > band) {
+                double change = want * value / bar.open - account.units;
+                if (to_nothing) change = -account.units;
+                const double cash = account.cash, units = account.units;
+                Trade trade;
+                if (change > 0) trade = account.buy(change, bar);
+                if (change < 0) trade = account.sell(-change, bar);
+                record(result, trade, cash + units * trade.price);
             }
+
+            const double equity = account.cash + account.units * bar.close;
             result.dates.push_back(bar.date);
-            result.equity.push_back(cash + units * bar.close);
-            if (units > 0.0) result.invested_sum += 1;
+            result.equity.push_back(equity);
+            result.invested_sum += account.units * bar.close / equity;
         }
         // decide at today's close, trade at tomorrow's open
-        want_invested = strategy.on_bar(bar);
+        want = strategy.on_bar(bar);
+        if (!(want >= 0 && want <= 1)) throw std::invalid_argument("a rule must ask for 0 to 1");
     }
-    result.next_invested = want_invested;
+    result.next_share = want;
     if (costs.tax.on && !result.equity.empty()) {
-        if (units > 0.0) {
-            const Bar& last = bars.back();
-            book.add(units * last.close - basis, day_number(last.date) - bought_on > 365);
-        }
-        const double due = book.close_year();
+        const double due = account.final_tax(bars.back());
         result.equity.back() -= due;
         result.tax_paid += due;
-    }
-    return result;
-}
-
-std::vector<double> volatility_weights(const std::vector<Bar>& bars, double target,
-                                       std::size_t window) {
-    if (!(target > 0) || window < 2) throw std::invalid_argument("bad volatility target or window");
-    std::vector<double> weights(bars.size() + 1, 0.0);
-    std::vector<double> returns;
-    for (std::size_t i = 1; i < bars.size(); ++i) {
-        returns.push_back(bars[i].close / bars[i - 1].close - 1.0);
-        if (returns.size() < window) continue;
-        const std::vector<double> recent(returns.end() - window, returns.end());
-        const double volatility = standard_deviation(recent) * std::sqrt(252.0);
-        weights[i + 1] = 1.0;
-        if (volatility > target) weights[i + 1] = target / volatility;
-    }
-    return weights;
-}
-
-Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& costs,
-                     std::size_t trade_from, double band) {
-    const std::vector<double> weights(bars.size() + 1, weight);
-    return run_weighted(bars, weights, costs, trade_from, band);
-}
-
-Result run_weighted(const std::vector<Bar>& bars, const std::vector<double>& weights,
-                    const Costs& costs, std::size_t trade_from, double band) {
-    if (weights.size() < bars.size()) throw std::invalid_argument("need a weight for every bar");
-    for (double weight : weights) {
-        if (!(weight >= 0 && weight <= 1)) throw std::invalid_argument("weight must be 0 to 1");
-    }
-    const double buy_rate = costs.buy_bps / 10000.0;
-    const double sell_rate = costs.sell_bps / 10000.0;
-    const double slip = costs.slippage_bps / 10000.0;
-
-    Result result;
-    result.start_date = start_date(bars, trade_from);
-    result.next_invested = weights.back() > 0;
-    double cash = 1.0;
-    double units = 0.0;
-
-    for (std::size_t i = trade_from; i < bars.size(); ++i) {
-        const Bar& bar = bars[i];
-        if (i > 0) {
-            cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
-            units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
-        }
-        const double weight = weights[i];
-        const double value = cash + units * bar.open;
-        if (units == 0.0 || weight == 0.0 || std::fabs(units * bar.open / value - weight) > band) {
-            double change = weight * value / bar.open - units;
-            const bool is_buy = change > 0;
-            double price = bar.open * (1 - slip);
-            double rate = sell_rate;
-            if (is_buy) {
-                price = bar.open * (1 + slip);
-                rate = buy_rate;
-                change = std::min(change, std::max(cash, 0.0) / (price * (1 + rate)));  // no borrowing
-            }
-            if (change != 0.0) {
-                const double cost = std::fabs(change) * price * rate;
-                result.traded_sum += std::fabs(change) * price / value;
-                cash -= change * price + cost;
-                units += change;
-                result.trades.push_back({bar.date, is_buy, price, std::fabs(change), cost});
-            }
-        }
-        const double equity = cash + units * bar.close;
-        result.dates.push_back(bar.date);
-        result.equity.push_back(equity);
-        result.invested_sum += units * bar.close / equity;
     }
     return result;
 }

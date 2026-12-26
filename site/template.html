@@ -73,7 +73,7 @@
     <div class="group" id="chips" aria-label="Lines shown"></div>
     <div class="group" id="ranges" aria-label="Date range"></div>
     <label>Costs <select id="costs"></select></label>
-    <button type="button" id="play">\u25b6 Replay</button>
+    <button type="button" id="play">&#9654; Replay</button>
   </div>
 
   <div class="panel">
@@ -103,13 +103,9 @@
 
 <script>
 const DATA = /*DATA*/null;
-const SERIES = [
-  { key: "buy_and_hold", label: "Buy and hold", color: "var(--s1)", on: true },
-  { key: "walk_forward", label: "Walk-forward SMA", color: "var(--s2)", on: true },
-  { key: "fixed_mix", label: "Fixed mix", color: "var(--s3)", on: true },
-  { key: "sma_50_200", label: "SMA 50/200", color: "var(--s4)", on: false },
-  { key: "momentum_126", label: "Momentum 126", color: "var(--s5)", on: false },
-];
+// names and order come from the program; rules drawn from the start get the first colours
+const SERIES = [...DATA.rules].sort((p, q) => q.shown - p.shown).map((r, k) =>
+  ({ key: r.key, label: r.name, kind: r.kind, color: `var(--s${k + 1})`, on: r.shown }));
 const $ = id => document.getElementById(id);
 const day = DATA.dates.map(d => Date.parse(d + "T00:00:00Z") / 864e5);
 const last = DATA.dates.length - 1;
@@ -136,7 +132,7 @@ function svg(tag, attrs, parent) {
   return node;
 }
 
-// same formulas as src/engine.cpp
+// same formulas as src/engine.cpp, checked by tests/test_page.mjs
 function metrics(v, a, b) {
   const years = (day[b] - day[a]) / 365.25, n = b - a;
   let peak = v[a], maxdd = 0;
@@ -308,7 +304,7 @@ function render() {
   }
   // The finding in words, for whatever range and costs are selected.
   const grown = key => all[key][c] / all[key][a];
-  const best = SERIES.filter(s => ["walk_forward", "sma_50_200", "momentum_126"].includes(s.key))
+  const best = SERIES.filter(s => s.kind === "rule")
     .reduce((top, s) => grown(s.key) > grown(top.key) ? s : top);
   const held = grown("buy_and_hold"), timed = grown(best.key);
   $("verdict").textContent = `\u20b91 lakh held in NIFTY became \u20b9${held.toFixed(2)} lakh. ` +
@@ -418,7 +414,7 @@ function setup() {
     el("td", { textContent: new Date(rows[0].recorded_at).toLocaleString("en-GB",
       { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }, tr);
   }
-  if (!days.length) el("td", { textContent: "Nothing recorded yet.", colSpan: 7 }, el("tr", {}, table));
+  if (!days.length) el("td", { textContent: "Nothing recorded yet.", colSpan: SERIES.length + 2 }, el("tr", {}, table));
 }
 
 setup();

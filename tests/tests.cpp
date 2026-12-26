@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -8,8 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "bt/app.hpp"
 #include "bt/stats.hpp"
-#include "bt/walk_forward.hpp"
 
 namespace {
 
@@ -26,11 +25,14 @@ bool near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 
 class Scripted : public bt::Strategy {
 public:
-    explicit Scripted(std::vector<bool> plan) : plan_(std::move(plan)) {}
-    bool on_bar(const bt::Bar&) override { return next_ < plan_.size() && plan_[next_++]; }
+    explicit Scripted(std::vector<double> plan) : plan_(std::move(plan)) {}
+    double on_bar(const bt::Bar&) override {
+        if (next_ >= plan_.size()) return 0;
+        return plan_[next_++];
+    }
 
 private:
-    std::vector<bool> plan_;
+    std::vector<double> plan_;
     std::size_t next_ = 0;
 };
 
@@ -92,16 +94,14 @@ void held_units_earn_dividends() {
           "units held overnight earn the yield");
     Scripted out({false, false, false});
     check(near(bt::run_backtest(kThree, out, paying).equity.back(), 1), "cash earns no dividends");
-    check(near(bt::run_fixed_mix(kThree, 1, paying).equity.back(), 130 / 100.0 * one_day * one_day),
-          "the fixed mix earns the yield too");
 }
 
 void reports_the_next_signal() {
     Scripted leaving({true, true, false});
-    check(!bt::run_backtest(kThree, leaving, kFree).next_invested, "says OUT after the last close");
+    check(bt::run_backtest(kThree, leaving, kFree).next_share == 0, "says OUT after the last close");
     Scripted entering({false, false, true});
     const bt::Result result = bt::run_backtest(kThree, entering, kFree);
-    check(result.next_invested && result.trades.empty(), "says IN before any trade happens");
+    check(result.next_share == 1 && result.trades.empty(), "says IN before any trade happens");
 }
 
 void never_looks_ahead() {
@@ -124,12 +124,12 @@ void sma_matches_brute_force() {
     bt::SmaCross sma(5, 20);
     bool same = true;
     for (std::size_t i = 0; i < bars.size(); ++i) {
-        bool expected = false;
+        double expected = 0;
         if (i >= 19) {
             double fast = 0, slow = 0;
             for (std::size_t j = i - 4; j <= i; ++j) fast += bars[j].close;
             for (std::size_t j = i - 19; j <= i; ++j) slow += bars[j].close;
-            expected = fast / 5 > slow / 20;
+            if (fast / 5 > slow / 20) expected = 1;
         }
         same = same && sma.on_bar(bars[i]) == expected;
     }
@@ -154,44 +154,75 @@ void dates_are_counted() {
     check(bt::day_number("2000-03-01") == 11017, "after a leap day");
 }
 
-void fixed_mix_holds_its_share() {
-    const bt::Result r = bt::run_fixed_mix(kThree, 0.5, kFree);
-    check(r.trades.size() == 1 && near(r.equity[0], 1.025) && near(r.equity[2], 1.15),
+void a_fixed_share_is_rebalanced() {
+    bt::FixedShare loose(0.5), tight(0.5);
+    const bt::Result r = bt::run_backtest(kThree, loose, kFree, 1);
+    check(r.trades.size() == 1 && near(r.equity[1], 0.5 + 0.5 * 130 / 110),
           "half invested, no trade while inside the band");
-    const bt::Result tight = bt::run_fixed_mix(kThree, 0.5, kFree, 0, 0.01);
-    check(tight.trades.size() == 3 && !tight.trades[1].is_buy, "sells back down to the share");
+    const bt::Result t = bt::run_backtest(kThree, tight, kFree, 1, 0.01);
+    check(t.trades.size() == 2 && !t.trades[1].is_buy, "sells back down to the share");
 }
 
-void full_or_empty_weights_match_the_backtest() {
-    const std::vector<bt::Bar> bars = random_bars(500);
-    const bt::Costs costs{10, 10, 5, 0.065, 0.013};
-    std::vector<double> weights(bars.size() + 1, 0.0);
-    bt::SmaCross signal(5, 20), strategy(5, 20);
-    for (std::size_t i = 0; i < bars.size(); ++i) {
-        if (signal.on_bar(bars[i])) weights[i + 1] = 1.0;
-    }
-    const bt::Result a = bt::run_weighted(bars, weights, costs, 30);
-    const bt::Result b = bt::run_backtest(bars, strategy, costs, 30);
-    bool same = a.trades.size() == b.trades.size() && a.equity.size() == b.equity.size();
-    for (std::size_t i = 0; same && i < a.equity.size(); ++i) same = near(a.equity[i], b.equity[i]);
-    check(same && a.trades.size() > 2, "weights of 0 or 1 give the normal backtest");
+void tax_uses_the_oldest_units_first() {
+    const std::vector<bt::Bar> bars = {
+        {"2020-05-01", 100, 100, 100, 100}, {"2020-05-04", 100, 100, 100, 100},
+        {"2020-05-05", 200, 200, 200, 200}, {"2020-05-06", 200, 200, 200, 200},
+    };
+    bt::Costs costs{0, 0, 0};
+    costs.tax.on = true;
+    // half in at 100, fill up at 200, then sell two thirds at 200: the sale is the units from 100
+    Scripted plan({0.5, 1, 1.0 / 3, 1.0 / 3});
+    const bt::Result r = bt::run_backtest(bars, plan, costs, 0, 0);
+    check(r.trades.size() == 3 && near(r.tax_paid, 0.208 * 0.5) &&
+              near(r.equity.back(), 1.5 - 0.208 * 0.5),
+          "first in, first out");
 }
 
 void sizes_by_volatility() {
-    std::vector<bt::Bar> bars;
+    bt::BuyAndHold hold;
+    bt::VolatilitySized sized(hold, 0.10);
+    std::vector<double> shares;
     double price = 100;
     for (int i = 0; i < 25; ++i) {
         if (i > 0 && i % 2 == 1) price *= 1.01;
         if (i > 0 && i % 2 == 0) price *= 0.99;
-        bars.push_back({"2020-01-" + std::to_string(10 + i), price, price, price, price});
+        shares.push_back(sized.on_bar({"2020-01-10", price, price, price, price}));
     }
-    const std::vector<double> w = bt::volatility_weights(bars, 0.10);
     // 20 returns of +1% and -1%: standard deviation is 0.01 * sqrt(20 / 19)
     const double expected = 0.10 / (0.01 * std::sqrt(20.0 / 19.0) * std::sqrt(252.0));
-    check(w.size() == 26 && w[20] == 0 && near(w[21], expected), "weight is target over volatility");
-    const std::vector<bt::Bar> part(bars.begin(), bars.begin() + 22);
-    const std::vector<double> early = bt::volatility_weights(part, 0.10);
-    check(std::equal(early.begin(), early.end(), w.begin()), "weights ignore the future");
+    check(shares[19] == 0 && near(shares[20], expected), "share is target over volatility");
+}
+
+bool rejects(const std::vector<std::string>& args) {
+    try {
+        bt::parse_options(args);
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+void rules_are_listed_once() {
+    const std::vector<bt::Bar> bars = random_bars(600);
+    bt::Options options = bt::parse_options({"unused.csv"});
+    bt::WalkForwardSma walk(options.train, options.refit, bt::default_grid(), options.costs);
+    const std::vector<bt::Run> runs = bt::run_rules(bars, options, walk);
+    check(runs.size() == 5 && runs[0].kind == "benchmark" && runs[4].key == "fixed_mix",
+          "five rules once the walk-forward can be scored");
+    check(runs[4].result.next_share == bt::compute_metrics(runs[3].result).exposure,
+          "the fixed mix holds what walk-forward held on average");
+    options.from = 200;
+    check(bt::run_rules(bars, options, walk).size() == 3, "three fixed rules before that");
+}
+
+void options_are_checked() {
+    const bt::Options o = bt::parse_options({"a.csv", "--rf", "0.065", "--tax"});
+    check(o.data == "a.csv" && o.costs.annual_rf == 0.065 && o.costs.tax.on && o.from == 504,
+          "options are read");
+    check(rejects({"a.csv", "--rf", "6.5"}), "a percentage is not a fraction");
+    check(rejects({"a.csv", "--from", "100"}), "too little history for the averages");
+    check(rejects({"a.csv", "--wat", "1"}), "unknown option");
+    check(rejects({"a.csv", "--refit"}), "missing value");
 }
 
 void bootstrap_behaves() {
@@ -255,6 +286,10 @@ void every_rule_ignores_the_future() {
     bt::Momentum m1(10), m2(10);
     check(same_start(bt::run_backtest(all, m1, {}), bt::run_backtest(part, m2, {})),
           "momentum ignores the future");
+    bt::SmaCross r1(5, 20), r2(5, 20);
+    bt::VolatilitySized v1(r1, 0.10), v2(r2, 0.10);
+    check(same_start(bt::run_backtest(all, v1, {}), bt::run_backtest(part, v2, {})),
+          "sizing ignores the future");
 }
 
 bt::Result round_trip(const std::vector<bt::Bar>& bars, double capital) {
@@ -353,9 +388,11 @@ int main() {
     sma_matches_brute_force();
     metrics_by_hand();
     dates_are_counted();
-    fixed_mix_holds_its_share();
-    full_or_empty_weights_match_the_backtest();
+    a_fixed_share_is_rebalanced();
+    tax_uses_the_oldest_units_first();
     sizes_by_volatility();
+    options_are_checked();
+    rules_are_listed_once();
     bootstrap_behaves();
     reads_csv();
     risk_metrics_by_hand();
