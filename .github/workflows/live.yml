@@ -5,48 +5,101 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/live.yml", "site/**", "scripts/**", "src/**", "include/**"]
+    paths: [".github/workflows/live.yml", "requirements.txt", "site/**", "scripts/**", "src/**", "include/**"]
 permissions:
-  contents: write  # the forward record lives on the results branch
-  pages: write
-  id-token: write
+  contents: read
 concurrency:
-  group: results-branch
+  group: results-branch  # the forward record lives there
 jobs:
-  update:
+  build:  # runs downloaded packages, so its token can only read
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - run: pip install --require-hashes -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y lld  # wasm-ld, for the page
+      - run: python3 scripts/fetch_nifty.py --completed-only --check
+      - run: cmake -S . -B build && cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure
+      - name: Record today's signals and build the page
+        shell: bash
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}"
+          mkdir publish
+          # Exit code 2 means there is no such branch. Any other failure must not look like that.
+          rc=0; git ls-remote --exit-code --heads "$url" results >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git clone -q --depth 1 --branch results "$url" publish
+          elif [ "$rc" != 2 ]; then
+            exit "$rc"
+          fi
+          python3 scripts/build_site.py data/nifty50.csv --out out/site --record publish/forward.csv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: record
+          path: publish/forward.csv
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5
+        with:
+          path: out/site
+
+  publish:  # holds the write token and installs nothing
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - run: pip install yfinance
-      - run: sudo apt-get update && sudo apt-get install -y lld  # wasm-ld, for the page
-      - run: python3 scripts/fetch_nifty.py --completed-only
-      - run: cmake -S . -B build && cmake --build build -j
-      - run: ctest --test-dir build --output-on-failure
-      - name: Record today's signals and build the page
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: record
+          path: record
+      - name: Add today's rows to the forward record
         shell: bash
         env:
           TOKEN: ${{ github.token }}
         run: |
           url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"
-          # A failed clone must not start an empty record over the real one.
-          if git ls-remote --exit-code --heads "$url" results >/dev/null; then
+          rc=0; git ls-remote --exit-code --heads "$url" results >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
             git clone -q --depth 1 --branch results "$url" publish
-          else
+          elif [ "$rc" = 2 ]; then
             git init -q -b results publish
             git -C publish remote add origin "$url"
+          else
+            exit "$rc"
           fi
-          python3 scripts/build_site.py data/nifty50.csv --out out/site --record publish/forward.csv
+          # Only new rows may be added: the old record has to be the start of the new one.
+          if [ -f publish/forward.csv ]; then
+            head -c "$(stat -c %s publish/forward.csv)" record/forward.csv | cmp - publish/forward.csv
+          fi
+          cp record/forward.csv publish/
           cd publish
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add forward.csv
           git diff --cached --quiet || git commit -qm "Record signals"
           git push -q origin results
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: out/site
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5
+
+  alert:  # one open issue is enough to say the page has stopped updating
+    needs: [build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Daily update failed"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq length)
+          [ "$open" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            --body "Opened automatically by the daily job. The page still shows the last good data. Log: $RUN"

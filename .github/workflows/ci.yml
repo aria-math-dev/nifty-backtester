@@ -1,5 +1,7 @@
 name: build and test
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -7,7 +9,9 @@ jobs:
       matrix:
         memory_checks: ["OFF", "ON"]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
       - run: cmake -S . -B build -DBT_WERROR=ON -DBT_SANITIZE=${{ matrix.memory_checks }}
       - run: cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
@@ -15,5 +19,8 @@ jobs:
       - run: ./build/backtester data/sample.csv --sizing --years
       - run: python3 scripts/crosscheck.py data/sample.csv
       - run: python3 tests/test_merge.py
+      - run: python3 tests/test_fetch.py
+      # a broken lock file should fail here, not in the daily job
+      - run: pip install --require-hashes -r requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y lld  # wasm-ld, for the page
       - run: node tests/test_page.mjs build/backtester

@@ -3,17 +3,19 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "src/**", "include/**", "scripts/**"]
+    paths: [".github/workflows/backtest.yml", "requirements.txt", "src/**", "include/**", "scripts/**"]
 permissions:
-  contents: write  # only to publish the chart and report to the results branch
+  contents: read
 concurrency:
   group: results-branch  # the daily update writes there too
 jobs:
-  backtest:
+  backtest:  # runs downloaded packages, so its token can only read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - run: pip install yfinance matplotlib
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - run: pip install --require-hashes -r requirements.txt
       - run: python3 scripts/fetch_nifty.py --end 2026-12-24
       - run: cmake -S . -B build && cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
@@ -31,6 +33,23 @@ jobs:
           python3 scripts/markets.py --end 2026-12-24 | tee -a out/results.txt
           python3 scripts/plot.py out/equity.csv out/falls.csv out/summary.csv out/performance.png
           { echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: report
+          path: |
+            out/performance.png
+            out/results.txt
+
+  publish:  # holds the write token and installs nothing
+    needs: backtest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: report
+          path: out
       - name: Publish the chart and report to the results branch
         shell: bash
         env:
