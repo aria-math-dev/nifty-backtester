@@ -3,3 +3,6 @@ out/
 data/nifty50.csv
 test_input.csv
 __pycache__/
+.venv/
+equity.csv
+chart.png
