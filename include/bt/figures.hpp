@@ -29,18 +29,23 @@ inline double mean_of(const double* x, int n) {
     return sum / n;
 }
 
-inline double sample_deviation(const double* x, int n) {
+// for callers that have the mean already
+inline double deviation_around(const double* x, int n, double mean) {
     if (n < 2) return 0;
-    const double mean = mean_of(x, n);
     double squares = 0;
     for (int i = 0; i < n; ++i) squares += (x[i] - mean) * (x[i] - mean);
     return __builtin_sqrt(squares / (n - 1));
 }
 
+inline double sample_deviation(const double* x, int n) {
+    return n < 2 ? 0 : deviation_around(x, n, mean_of(x, n));
+}
+
 inline double sharpe_of(const double* excess, int n, double per_year) {
-    const double deviation = sample_deviation(excess, n);
+    const double mean = n < 2 ? 0 : mean_of(excess, n);
+    const double deviation = deviation_around(excess, n, mean);
     if (deviation <= 1e-12) return __builtin_nan("");
-    return mean_of(excess, n) / deviation * __builtin_sqrt(per_year);
+    return mean / deviation * __builtin_sqrt(per_year);
 }
 
 // Returns the largest fall from a peak. If fall is given, it gets each day's distance below

@@ -82,10 +82,12 @@ Interval sharpe_difference(const std::vector<double>& a, const std::vector<doubl
     std::vector<double> x(n), y(n), differences(resamples);
     for (double& difference : differences) {
         for (std::size_t i = 0; i < n;) {
-            const std::size_t start = rng() % n;
-            for (std::size_t k = 0; k < block && i < n; ++k, ++i) {
-                x[i] = a[(start + k) % n];
-                y[i] = b[(start + k) % n];
+            // wrap by hand: a remainder on every day cost more than the rest of the loop
+            std::size_t day = rng() % n;
+            for (std::size_t k = 0; k < block && i < n; ++k, ++i, ++day) {
+                if (day == n) day = 0;
+                x[i] = a[day];
+                y[i] = b[day];
             }
         }
         difference = sharpe_ratio(x, periods_per_year) - sharpe_ratio(y, periods_per_year);
