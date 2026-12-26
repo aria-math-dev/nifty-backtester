@@ -10,19 +10,19 @@ risk-free 6.5%, costs 10 bps buy, 10 bps sell, 5 bps slippage. Table as of 26 De
 [backtest workflow](../../actions/workflows/backtest.yml) re-runs on code changes and publishes the
 chart and [full report](../../blob/results/results.txt) to the `results` branch.
 
-| Strategy | Return | CAGR | Volatility | Sharpe | Max fall | Trades | Sharpe gap |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Buy and hold | 410.7% | 9.9% | 16.3% | 0.28 | 38.4% | 1 | |
-| SMA 50/200 | 168.4% | 5.9% | 12.3% | 0.02 | 39.4% | 25 | -0.56 to +0.04 |
-| Momentum 126 | 140.3% | 5.2% | 11.4% | -0.05 | 36.9% | 159 | -0.70 to +0.03 |
-| Walk-forward SMA | 162.9% | 5.8% | 10.9% | -0.01 | 17.9% | 87 | -0.66 to +0.11 |
-| Fixed mix 64% | 338.3% | 9.0% | 10.4% | 0.27 | 25.4% | 8 | -0.02 to +0.01 |
+| Strategy | CAGR | Volatility | Sharpe | Max fall | Trades | Sharpe gap |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: |
+| Buy and hold | 9.9% | 16.3% | 0.28 | 38.4% | 1 | |
+| SMA 50/200 | 5.9% | 12.3% | 0.02 | 39.4% | 25 | -0.56 to +0.04 |
+| Momentum 126 | 5.2% | 11.4% | -0.05 | 36.9% | 159 | -0.70 to +0.03 |
+| Walk-forward SMA | 5.8% | 10.9% | -0.01 | 17.9% | 87 | -0.66 to +0.11 |
+| Fixed mix 64% | 9.0% | 10.4% | 0.27 | 25.4% | 8 | -0.02 to +0.01 |
 
 ![Value of 1 lakh and drawdown over time](https://raw.githubusercontent.com/aria-math-dev/nifty-backtester/results/performance.png)
 
 - **No timing rule beat buy-and-hold** on return or Sharpe.
 - **Walk-forward's timing added little.** The fixed mix is in the market just as much with no timing
-  at all, and it had a higher return and Sharpe with slightly less volatility. Walk-forward's one
+  at all, and it had a higher CAGR and Sharpe with slightly less volatility. Walk-forward's one
   edge is a shallower worst fall (17.9% against 25.4%).
 - **The gaps could still be luck.** "Sharpe gap" is the 95% interval for a strategy's Sharpe minus
   buy-and-hold's, and every one includes zero.
