@@ -181,7 +181,7 @@ inline Interval sharpe_gap_range(const double* a, const double* b, int n, double
                                  double* work, double* gaps, int block = kBlockDays,
                                  int resamples = kResamples, unsigned seed = kSeed) {
     const int size = 2 * n + 1;
-    double *sum_a = work, *square_a = work + size, *sum_b = work + 2 * size, *square_b = work + 3 * size;
+    double *sum_a = work, *square_a = sum_a + size, *sum_b = square_a + size, *square_b = sum_b + size;
     const double mean_a = running_totals(a, n, sum_a, square_a);
     const double mean_b = running_totals(b, n, sum_b, square_b);
     Mt19937 random(seed);
