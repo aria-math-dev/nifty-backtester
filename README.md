@@ -34,7 +34,7 @@ Signals are logged every weekday in [forward.csv](../../blob/results/forward.csv
 
 ```sh
 cmake -S . -B build && cmake --build build
-ctest --test-dir build
+ctest --test-dir build                      # all the tests; the page test needs node, clang and lld
 ./build/backtester data/sample.csv          # made-up data, just to try it
 
 python3 -m venv .venv && . .venv/bin/activate
@@ -70,25 +70,41 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - Walk-forward picks the SMA pair from the last 504 days, again every 126 days.
 - One trading loop serves every rule: a rule only says what share of the money to hold.
 - A tax bill is paid from cash, then by selling the oldest units.
-- `scripts/crosscheck.py` redoes three rules in Python and must match the C++ on every day.
+- `scripts/crosscheck.py` redoes all five rules in Python and must match the C++ on every day.
 - The figures are written once, in `include/bt/figures.hpp`. The dashboard runs that same file,
   compiled to WebAssembly, so building the page needs clang and wasm-ld (`apt install clang lld`).
 - Every formula and assumption is in [docs/METHOD.md](docs/METHOD.md).
 - The daily job stops on a stale, short or implausible download and opens an issue. Jobs that
   install packages cannot write to the repository. Versions are locked in `requirements.txt`
   (rebuild it with `uv pip compile --universal --python-version 3.12 --generate-hashes`).
+- CI builds with gcc and clang, with and without memory checks, runs clang-tidy, and fails if the tests
+  and one full report run less than 90% of the lines.
+
+## Changing it
+
+The trading loop is `src/engine.cpp`, the rules `src/strategy.cpp` and `src/walk_forward.cpp`, the luck
+tests `src/stats.cpp`, the report `src/report.cpp`, and the page `site/template.html`.
+
+To add a rule:
+
+1. Derive from `bt::Strategy`: `on_bar` sees one closed day and returns the share to hold, 0 to 1.
+2. Add it to `run_rules` in `src/app.cpp` with a key and a name. The report and the page pick it up.
+3. Add it to `every_rule_ignores_the_future` in `tests/tests.cpp`, so that looking ahead fails a test.
+4. Give it a line colour, `--s5`, in `site/template.html`. Until then it draws in grey.
 
 ## Speed
 
-`./build/bench data/sample.csv` on a 2.3 GHz Xeon (1,500 made-up bars, one thread):
+`./build/bench data/sample.csv` on a 2.1 GHz Xeon (1,500 made-up bars, one thread):
 
 | Work | First version | Now |
 | --- | ---: | ---: |
-| One rule, per bar | 323 ns | 45 ns |
-| Every rule, walk-forward included | 23 ms | 6 ms |
+| One rule, per bar | 386 ns | 34 ns |
+| Every rule, walk-forward included | 28 ms | 4 ms |
+| A full report, bootstrap included | 97 ms | 12 ms |
 
-Date parsing dominated the trading loop. A full report is mostly the bootstrap: dropping one remainder
-per resampled day and computing each mean once took it from 71 to 45 ms.
+Date parsing dominated the trading loop, so each bar's date is now turned into a day number once. A full
+report is mostly the bootstrap, which adds up whole blocks from running totals instead of going through
+every day again. A test holds it to the day-by-day version.
 
 ## What it does not do
 
