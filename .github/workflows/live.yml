@@ -1,0 +1,51 @@
+name: daily update and dashboard
+on:
+  schedule:
+    - cron: "17 12 * * 1-5"  # 17:47 IST on weekdays, after the close
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/live.yml", "site/**", "scripts/**", "src/**", "include/**"]
+permissions:
+  contents: write  # the forward record lives on the results branch
+  pages: write
+  id-token: write
+concurrency:
+  group: results-branch
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install yfinance
+      - run: python3 scripts/fetch_nifty.py --completed-only
+      - run: cmake -S . -B build && cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure
+      - name: Record today's signals and build the page
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          # A failed clone must not start an empty record over the real one.
+          if git ls-remote --exit-code --heads "$url" results >/dev/null; then
+            git clone -q --depth 1 --branch results "$url" publish
+          else
+            git init -q -b results publish
+            git -C publish remote add origin "$url"
+          fi
+          python3 scripts/build_site.py data/nifty50.csv --out out/site --record publish/forward.csv
+          cd publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forward.csv
+          git diff --cached --quiet || git commit -qm "Record signals"
+          git push -q origin results
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out/site
+      - id: deploy
+        uses: actions/deploy-pages@v5

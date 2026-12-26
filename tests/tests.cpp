@@ -97,6 +97,14 @@ void held_units_earn_dividends() {
           "the fixed mix earns the yield too");
 }
 
+void reports_the_next_signal() {
+    Scripted leaving({true, true, false});
+    check(!bt::run_backtest(kThree, leaving, kFree).next_invested, "says OUT after the last close");
+    Scripted entering({false, false, true});
+    const bt::Result result = bt::run_backtest(kThree, entering, kFree);
+    check(result.next_invested && result.trades.empty(), "says IN before any trade happens");
+}
+
 void never_looks_ahead() {
     const std::vector<bt::Bar> all = random_bars(600);
     const std::vector<bt::Bar> part(all.begin(), all.begin() + 450);
@@ -203,6 +211,7 @@ int main() {
     charges_costs_and_slippage();
     idle_cash_earns_the_risk_free_rate();
     held_units_earn_dividends();
+    reports_the_next_signal();
     never_looks_ahead();
     sma_matches_brute_force();
     metrics_by_hand();

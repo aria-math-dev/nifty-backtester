@@ -66,6 +66,7 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
         // 4. Only now does the strategy see today's bar and decide for tomorrow.
         want_invested = strategy.on_bar(bar);
     }
+    result.next_invested = want_invested;
     return result;
 }
 
@@ -78,6 +79,7 @@ Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& c
 
     Result result;
     result.start_date = start_date(bars, trade_from);
+    result.next_invested = weight > 0;
     double cash = 1.0;
     double units = 0.0;
 

@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIFTY 50 rules, tested</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
+      --grid: #303030; --axis: #474747;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 28px 0 8px; }
+  p { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .note { border: 1px solid var(--axis); border-left: 4px solid var(--s4); border-radius: 4px;
+          padding: 8px 12px; margin-top: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 10px 12px; }
+  .card b { display: block; font-size: 22px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 28px; }
+  .group { display: flex; flex-wrap: wrap; gap: 4px; }
+  button, select { font: inherit; color: var(--ink); background: var(--surface);
+                   border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  button[aria-pressed="false"].chip { opacity: .5; }
+  button:disabled { opacity: .4; cursor: default; }
+  .panel { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px;
+           padding: 12px; margin-top: 10px; position: relative; }
+  svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  svg text.end { fill: var(--ink); }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--axis);
+         border-radius: 6px; padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none;
+         font-variant-numeric: tabular-nums; z-index: 1; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  footer { margin-top: 32px; font-size: 12px; color: var(--muted); }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NIFTY 50 rules, tested</h1>
+  <p class="muted" id="subtitle"></p>
+  <div class="note" id="note" hidden></div>
+
+  <h2>Next session</h2>
+  <div class="cards" id="signals"></div>
+
+  <div class="controls">
+    <div class="group" id="chips" aria-label="Lines shown"></div>
+    <div class="group" id="ranges" aria-label="Date range"></div>
+    <label>Costs <select id="costs"></select></label>
+  </div>
+
+  <div class="panel">
+    <p id="valueTitle"></p>
+    <svg id="value" role="img" aria-label="Value of one lakh over time"></svg>
+    <p style="margin-top:12px">Fall from the previous peak (%)</p>
+    <svg id="draw" role="img" aria-label="Drawdown over time"></svg>
+    <div class="tip" id="tip"></div>
+  </div>
+  <p class="muted">Drag across a chart to zoom. Double-click to reset.</p>
+
+  <h2 id="statsTitle"></h2>
+  <div class="panel scroll"><table id="stats"></table></div>
+
+  <h2>Forward record</h2>
+  <p class="muted">What each rule said, written down after each close and never edited.</p>
+  <div class="panel scroll"><table id="forward"></table></div>
+
+  <footer>
+    <p>A test of simple rules, not investment advice. Daily data from Yahoo Finance. Idle cash earns
+    <span id="rf"></span> and the index is given a flat <span id="div"></span> dividend yield, an assumption.
+    The index itself cannot be bought, and taxes are ignored.</p>
+    <p>The code was written by Claude, an AI.
+    <a href="https://github.com/aria-math-dev/nifty-backtester">Source</a></p>
+  </footer>
+</main>
+
+<script>
+const DATA = /*DATA*/null;
+const SERIES = [
+  { key: "buy_and_hold", label: "Buy and hold", color: "var(--s1)", on: true },
+  { key: "walk_forward", label: "Walk-forward SMA", color: "var(--s2)", on: true },
+  { key: "fixed_mix", label: "Fixed mix", color: "var(--s3)", on: true },
+  { key: "sma_50_200", label: "SMA 50/200", color: "var(--s4)", on: false },
+  { key: "momentum_126", label: "Momentum 126", color: "var(--s5)", on: false },
+];
+const $ = id => document.getElementById(id);
+const day = DATA.dates.map(d => Date.parse(d + "T00:00:00Z") / 864e5);
+const last = DATA.dates.length - 1;
+const liveStart = DATA.forward.length
+  ? DATA.dates.indexOf(DATA.forward.reduce((m, r) => r.as_of < m ? r.as_of : m, DATA.forward[0].as_of))
+  : -1;
+const view = { a: 0, b: last, range: "All", preset: "base" };
+
+const curves = () => DATA.presets.find(p => p.id === view.preset).series;
+const niceDate = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB",
+  { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const pct = x => x === null ? "\u2014" : (100 * x).toFixed(1) + "%";
+
+function el(tag, props = {}, parent) {
+  const node = Object.assign(document.createElement(tag), props);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// Same definitions as compute_metrics in src/engine.cpp.
+function metrics(v, a, b) {
+  const years = (day[b] - day[a]) / 365.25, n = b - a;
+  let peak = v[a], maxdd = 0;
+  const r = [], x = [];
+  for (let i = a + 1; i <= b; i++) {
+    peak = Math.max(peak, v[i]);
+    maxdd = Math.max(maxdd, 1 - v[i] / peak);
+    const ret = v[i] / v[i - 1] - 1;
+    r.push(ret);
+    x.push(ret - (Math.pow(1 + DATA.rf, (day[i] - day[i - 1]) / 365.25) - 1));
+  }
+  const mean = s => s.reduce((t, y) => t + y, 0) / s.length;
+  const sd = s => { const m = mean(s); return Math.sqrt(s.reduce((t, y) => t + (y - m) ** 2, 0) / (s.length - 1)); };
+  const ppy = n / years, long = years >= 1;
+  return {
+    total: v[b] / v[a] - 1,
+    cagr: long ? Math.pow(v[b] / v[a], 1 / years) - 1 : null,
+    vol: n > 1 ? sd(r) * Math.sqrt(ppy) : null,
+    sharpe: long && sd(x) > 1e-12 ? mean(x) / sd(x) * Math.sqrt(ppy) : null,
+    maxdd,
+  };
+}
+
+function ticks(lo, hi, count) {
+  const raw = (hi - lo || 1) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(6));
+  return out;
+}
+
+function dateTicks(a, b, width) {
+  const span = day[b] - day[a], out = [];
+  let previous = "";
+  const cut = span > 900 ? 4 : span > 75 ? 7 : 10;
+  for (let i = a + 1; i <= b; i++) {
+    const key = DATA.dates[i].slice(0, cut);
+    if (key !== previous && previous) {
+      const d = new Date(DATA.dates[i] + "T00:00:00Z");
+      out.push({ i, text: cut === 4 ? key : d.toLocaleDateString("en-GB",
+        cut === 7 ? { month: "short", year: "2-digit", timeZone: "UTC" }
+                  : { day: "numeric", month: "short", timeZone: "UTC" }) });
+    }
+    previous = key;
+  }
+  const every = Math.max(1, Math.ceil(out.length / Math.max(2, width / 70)));
+  return out.filter((_, k) => k % every === 0);
+}
+
+let geometry = null;
+
+function drawChart(node, height, lines, format, labelEnds, showDates) {
+  const width = node.clientWidth || 800;
+  const wide = width > 620;
+  // The right margin is the same on both charts, so their dates line up.
+  const m = { l: 40, r: wide ? 96 : 10, t: 8, b: showDates ? 24 : 8 };
+  node.replaceChildren();
+  node.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  node.style.height = height + "px";
+  const { a, b } = view;
+  let lo = Infinity, hi = -Infinity;
+  for (const line of lines) for (const y of line.ys) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  if (!lines.length) { lo = 0; hi = 1; }
+  const pad = (hi - lo || 1) * 0.05;
+  if (labelEnds) { lo -= pad; hi += pad; } else { lo -= pad; hi = 0; }
+  const x = i => m.l + (width - m.l - m.r) * (day[i] - day[a]) / (day[b] - day[a] || 1);
+  const y = v => m.t + (height - m.t - m.b) * (hi - v) / (hi - lo);
+
+  for (const t of ticks(lo, hi, 5)) {
+    svg("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: "var(--grid)" }, node);
+    svg("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, node).textContent = format(t);
+  }
+  if (showDates) for (const t of dateTicks(a, b, width)) {
+    svg("text", { x: x(t.i), y: height - 6, "text-anchor": "middle" }, node).textContent = t.text;
+  }
+  for (const line of lines) {
+    const d = line.ys.map((v, k) => (k ? "L" : "M") + x(a + k).toFixed(1) + " " + y(v).toFixed(1)).join("");
+    svg("path", { d, fill: "none", stroke: line.color, "stroke-width": 1.75, "stroke-linejoin": "round" }, node);
+  }
+  if (labelEnds && wide) {
+    const ends = lines.map(l => ({ l, at: y(l.ys[l.ys.length - 1]), v: l.ys[l.ys.length - 1] }))
+      .sort((p, q) => p.at - q.at);
+    ends.forEach((e, k) => { e.pos = k ? Math.max(e.at, ends[k - 1].pos + 16) : e.at; });
+    for (const e of ends) {
+      svg("circle", { cx: width - m.r, cy: e.at, r: 4, fill: e.l.color }, node);
+      svg("text", { x: width - m.r + 9, y: e.pos + 4, class: "end" }, node).textContent =
+        "\u20b9" + e.v.toFixed(2) + " lakh";
+    }
+  }
+  const cross = svg("line", { y1: m.t, y2: height - m.b, stroke: "var(--muted)", "stroke-dasharray": "3 3",
+                              visibility: "hidden" }, node);
+  const brush = svg("rect", { y: m.t, height: height - m.t - m.b, fill: "var(--muted)", opacity: .15,
+                              width: 0 }, node);
+  const hit = svg("rect", { x: m.l, y: 0, width: width - m.l - m.r, height, fill: "transparent" }, node);
+  return { node, hit, cross, brush, x, m, width };
+}
+
+function indexAt(chart, clientX) {
+  const box = chart.node.getBoundingClientRect();
+  const share = (clientX - box.left - chart.m.l) / (chart.width - chart.m.l - chart.m.r);
+  const target = day[view.a] + Math.min(1, Math.max(0, share)) * (day[view.b] - day[view.a]);
+  let lo = view.a, hi = view.b;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (day[mid] < target) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+let dragFrom = null;
+
+function hover(chart, event) {
+  const i = indexAt(chart, event.clientX);
+  for (const c of geometry) {
+    c.cross.setAttribute("x1", c.x(i)); c.cross.setAttribute("x2", c.x(i));
+    c.cross.setAttribute("visibility", "visible");
+    if (dragFrom !== null) {
+      c.brush.setAttribute("x", c.x(Math.min(i, dragFrom)));
+      c.brush.setAttribute("width", Math.abs(c.x(i) - c.x(dragFrom)));
+    }
+  }
+  const tip = $("tip"), all = curves();
+  tip.replaceChildren();
+  el("div", { textContent: niceDate(DATA.dates[i]) }, tip);
+  for (const s of SERIES.filter(s => s.on)) {
+    const row = el("div", {}, tip);
+    el("span", { className: "dot" }, row).style.background = s.color;
+    el("span", { textContent: `${s.label}: \u20b9${(all[s.key][i] / all[s.key][view.a]).toFixed(2)} lakh` }, row);
+  }
+  const panel = tip.parentElement.getBoundingClientRect();
+  tip.style.display = "block";
+  const left = event.clientX - panel.left + 14;
+  tip.style.left = (left + tip.offsetWidth > panel.width ? left - tip.offsetWidth - 28 : left) + "px";
+  tip.style.top = (event.clientY - panel.top + 14) + "px";
+}
+
+function render() {
+  const { a, b } = view, all = curves(), shown = SERIES.filter(s => s.on);
+  const values = shown.map(s => ({ color: s.color,
+    ys: all[s.key].slice(a, b + 1).map(v => v / all[s.key][a]) }));
+  const falls = values.map(line => {
+    let peak = 0;
+    return { color: line.color, ys: line.ys.map(v => { peak = Math.max(peak, v); return 100 * (v / peak - 1); }) };
+  });
+  $("valueTitle").textContent = `What \u20b91 lakh put in on ${niceDate(DATA.dates[a])} became (\u20b9 lakh)`;
+  geometry = [
+    drawChart($("value"), 320, values, t => +t.toFixed(2), true, true),
+    drawChart($("draw"), 170, falls, t => +t.toFixed(0), false, false),
+  ];
+  for (const chart of geometry) {
+    chart.hit.addEventListener("pointermove", e => hover(chart, e));
+    chart.hit.addEventListener("pointerdown", e => { dragFrom = indexAt(chart, e.clientX); });
+    chart.hit.addEventListener("pointerup", e => {
+      const to = indexAt(chart, e.clientX), from = dragFrom;
+      dragFrom = null;
+      if (from !== null && Math.abs(to - from) >= 5) {
+        view.a = Math.min(from, to); view.b = Math.max(from, to); view.range = "";
+        render();
+      }
+    });
+    chart.hit.addEventListener("dblclick", () => setRange("All"));
+    chart.hit.addEventListener("pointerleave", () => {
+      $("tip").style.display = "none";
+      for (const c of geometry) c.cross.setAttribute("visibility", "hidden");
+    });
+  }
+  $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[b])}`;
+  const table = $("stats");
+  table.replaceChildren();
+  const head = el("tr", {}, table);
+  for (const t of ["Rule", "Return", "CAGR", "Volatility", "Sharpe", "Max fall"]) el("th", { textContent: t }, head);
+  for (const s of SERIES) {
+    const q = metrics(all[s.key], a, b), row = el("tr", {}, table), name = el("td", {}, row);
+    el("span", { className: "dot" }, name).style.background = s.color;
+    name.append(s.label);
+    for (const t of [pct(q.total), pct(q.cagr), pct(q.vol), q.sharpe === null ? "\u2014" : q.sharpe.toFixed(2),
+                     pct(q.maxdd)]) el("td", { textContent: t }, row);
+  }
+  for (const button of $("ranges").children) {
+    button.setAttribute("aria-pressed", button.dataset.range === view.range);
+  }
+}
+
+function rangeStart(name) {
+  if (name === "All") return 0;
+  if (name === "Since live") return liveStart;
+  const from = day[last] - (name === "5Y" ? 5 : 1) * 365.25;
+  return Math.max(0, day.findIndex(d => d >= from));
+}
+function setRange(name) {
+  view.a = rangeStart(name); view.b = last; view.range = name;
+  render();
+}
+
+function setup() {
+  $("subtitle").textContent = `Data to ${niceDate(DATA.dates[last])}. Updated after each market close.`;
+  if (DATA.note) { $("note").hidden = false; $("note").textContent = DATA.note; }
+  $("rf").textContent = pct(DATA.rf);
+  $("div").textContent = pct(DATA.div);
+
+  for (const s of SERIES) {
+    const signal = DATA.signals[s.key] || "";
+    const card = el("div", { className: "card" }, $("signals"));
+    const name = el("div", {}, card);
+    el("span", { className: "dot" }, name).style.background = s.color;
+    name.append(s.label);
+    const held = signal.startsWith("HOLD ");
+    el("b", { textContent: held ? signal.slice(5) : signal }, card);
+    el("div", { className: "muted",
+      textContent: held ? "kept in NIFTY" : signal === "IN" ? "holds NIFTY" : "stays in cash" }, card);
+
+    const chip = el("button", { type: "button", className: "chip" }, $("chips"));
+    el("span", { className: "dot" }, chip).style.background = s.color;
+    chip.append(s.label);
+    chip.setAttribute("aria-pressed", s.on);
+    chip.onclick = () => { s.on = !s.on; chip.setAttribute("aria-pressed", s.on); render(); };
+  }
+  for (const name of ["All", "5Y", "1Y", "Since live"]) {
+    const button = el("button", { type: "button", textContent: name }, $("ranges"));
+    button.dataset.range = name;
+    button.onclick = () => setRange(name);
+    if (name === "Since live" && (liveStart < 0 || last - liveStart < 2)) {
+      button.disabled = true;
+      button.title = "Fills in after a few trading days";
+    }
+  }
+  for (const p of DATA.presets) el("option", { value: p.id, textContent: p.label }, $("costs"));
+  $("costs").value = view.preset;
+  $("costs").onchange = e => { view.preset = e.target.value; render(); };
+
+  const table = $("forward"), head = el("tr", {}, table);
+  el("th", { textContent: "After close of" }, head);
+  for (const s of SERIES) el("th", { textContent: s.label }, head);
+  el("th", { textContent: "Written down (IST)" }, head);
+  const days = [...new Set(DATA.forward.map(r => r.as_of))].sort().reverse().slice(0, 10);
+  for (const d of days) {
+    const rows = DATA.forward.filter(r => r.as_of === d), tr = el("tr", {}, table);
+    el("td", { textContent: niceDate(d) }, tr);
+    for (const s of SERIES) {
+      const hit = rows.find(r => r.strategy === s.key);
+      el("td", { textContent: hit ? hit.signal.replace("HOLD ", "") : "" }, tr);
+    }
+    el("td", { textContent: new Date(rows[0].recorded_at).toLocaleString("en-GB",
+      { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }, tr);
+  }
+  if (!days.length) el("td", { textContent: "Nothing recorded yet.", colSpan: 7 }, el("tr", {}, table));
+}
+
+setup();
+render();
+addEventListener("resize", render);
+</script>
+</body>
+</html>

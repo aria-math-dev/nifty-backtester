@@ -45,6 +45,19 @@ part of the 2008 crash, not its start. Walk-forward needs two years to fit and i
 
 Both rules fell less and still earned less, with a lower Sharpe.
 
+## Live dashboard
+
+[The dashboard](https://aria-math-dev.github.io/nifty-backtester/) rebuilds after each weekday
+close. It shows what each rule does next session, charts you can zoom, and four cost settings.
+Every signal is also added to [`forward.csv`](../../blob/results/forward.csv), which is only ever
+appended to, so the rules can be judged on days nobody had seen when the record was written.
+
+To watch during market hours on your own computer (Yahoo prices, possibly delayed, no orders):
+
+```sh
+python3 scripts/live.py            # needs yfinance and a built backtester
+```
+
 ## Run it
 
 ```sh
@@ -87,11 +100,15 @@ python3 scripts/plot.py equity.csv chart.png
 | `src/stats.cpp` | Sharpe ratio and block bootstrap |
 | `src/csv.cpp` | CSV loading and validation |
 | `scripts/plot.py` | value and drawdown chart |
+| `scripts/build_site.py`, `site/template.html` | the dashboard |
+| `scripts/live.py` | local view during market hours |
 | `tests/tests.cpp` | hand-computed and lookahead tests |
 
 ## Limitations
 
 - The 2008 crash is only partly covered.
+- GitHub can run the daily update late or skip it, and switches schedules off after 60 days
+  without repository activity. `forward.csv` shows when each signal was really written down.
 - The NIFTY 50 index itself cannot be bought. Real trading would use an ETF or futures, with
   tracking error, rolls and margin that are not modelled.
 - The index is a price index with no dividends. `--div-yield` adds a flat yield instead, which is

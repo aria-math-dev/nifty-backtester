@@ -6,6 +6,8 @@ on:
     paths: [".github/workflows/backtest.yml", "src/**", "include/**", "scripts/**"]
 permissions:
   contents: write  # only to publish the chart and report to the results branch
+concurrency:
+  group: results-branch  # the daily update writes there too
 jobs:
   backtest:
     runs-on: ubuntu-latest

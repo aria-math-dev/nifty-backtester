@@ -33,6 +33,7 @@ struct Result {
     std::vector<double> equity;      // value at each traded bar's close
     std::vector<Trade> trades;
     double invested_sum = 0;  // sum over bars of the fraction held in the index
+    bool next_invested = false;  // decided at the last close, for the next open
 };
 
 // Long-or-cash backtest. Bars before `trade_from` only warm up the strategy.

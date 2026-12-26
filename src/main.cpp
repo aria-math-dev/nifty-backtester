@@ -23,7 +23,8 @@ const char* kUsage =
     "  --train N         walk-forward fit window in bars (default 504)\n"
     "  --refit N         bars between refits             (default 126)\n"
     "  --folds           print the parameters chosen at each refit\n"
-    "  --csv FILE        write every strategy's daily value to FILE\n";
+    "  --csv FILE        write every strategy's daily value to FILE\n"
+    "  --signals FILE    write what each strategy does at the next open to FILE\n";
 
 // A finite number in [0, limit).
 double to_number(const std::string& flag, const std::string& text, double limit) {
@@ -56,17 +57,36 @@ std::size_t to_count(const std::string& flag, const std::string& text) {
 }
 
 struct Run {
+    std::string key;  // column name in files
     std::string name;
     bt::Result result;
 };
 
 void write_csv(const std::string& path, const std::vector<Run>& runs) {
     std::ofstream file(path);
-    file << "date,buy_and_hold,sma_50_200,momentum_126,walk_forward,fixed_mix\n";
+    file << "date";
+    for (const Run& run : runs) file << ',' << run.key;
+    file << '\n';
     for (std::size_t i = 0; i < runs.front().result.dates.size(); ++i) {
         file << runs.front().result.dates[i];
         for (const Run& run : runs) file << ',' << run.result.equity[i];
         file << '\n';
+    }
+    if (!file) throw std::runtime_error("cannot write " + path);
+}
+
+// The fixed mix has no timing, so it reports the share it always holds.
+void write_signals(const std::string& path, const std::string& as_of,
+                   const std::vector<Run>& runs) {
+    std::ofstream file(path);
+    file << "as_of,strategy,signal\n";
+    for (const Run& run : runs) {
+        std::string signal = run.result.next_invested ? "IN" : "OUT";
+        if (run.key == "fixed_mix") {
+            const double share = bt::compute_metrics(run.result).exposure;
+            signal = "HOLD " + std::to_string(std::lround(100 * share)) + "%";
+        }
+        file << as_of << ',' << run.key << ',' << signal << '\n';
     }
     if (!file) throw std::runtime_error("cannot write " + path);
 }
@@ -82,7 +102,7 @@ int main(int argc, char** argv) {
         bt::Costs costs;
         std::size_t train = 504, refit = 126, from = 0;
         bool show_folds = false;
-        std::string csv_path;
+        std::string csv_path, signals_path;
 
         for (int i = 2; i < argc; ++i) {
             const std::string flag = argv[i];
@@ -101,6 +121,7 @@ int main(int argc, char** argv) {
             else if (flag == "--train") train = to_count(flag, text);
             else if (flag == "--refit") refit = to_count(flag, text);
             else if (flag == "--csv") csv_path = text;
+            else if (flag == "--signals") signals_path = text;
             else throw std::invalid_argument("unknown option " + flag);
         }
 
@@ -132,18 +153,18 @@ int main(int argc, char** argv) {
         bt::Momentum momentum(126);
 
         std::vector<Run> runs;
-        runs.push_back({"buy-and-hold", bt::run_backtest(bars, hold, costs, from)});
-        runs.push_back({"sma 50/200", bt::run_backtest(bars, sma, costs, from)});
-        runs.push_back({"momentum 126", bt::run_backtest(bars, momentum, costs, from)});
+        runs.push_back({"buy_and_hold", "buy-and-hold", bt::run_backtest(bars, hold, costs, from)});
+        runs.push_back({"sma_50_200", "sma 50/200", bt::run_backtest(bars, sma, costs, from)});
+        runs.push_back({"momentum_126", "momentum 126", bt::run_backtest(bars, momentum, costs, from)});
 
         if (with_walk) {
-            runs.push_back({"walk-forward sma", bt::run_backtest(bars, walk, costs, from)});
+            runs.push_back({"walk_forward", "walk-forward sma", bt::run_backtest(bars, walk, costs, from)});
             // Same average time in the market as walk-forward, with no timing at all.
             // The share is only known after the run, so this is a yardstick, not a strategy.
             const double share = bt::compute_metrics(runs.back().result).exposure;
             const std::string mix_name =
                 "fixed mix " + std::to_string(std::lround(100 * share)) + "%";
-            runs.push_back({mix_name, bt::run_fixed_mix(bars, share, costs, from)});
+            runs.push_back({"fixed_mix", mix_name, bt::run_fixed_mix(bars, share, costs, from)});
         }
 
         const bt::Metrics base = bt::compute_metrics(runs.front().result, costs.annual_rf);
@@ -205,6 +226,7 @@ int main(int argc, char** argv) {
             }
         }
         if (!csv_path.empty()) write_csv(csv_path, runs);
+        if (!signals_path.empty()) write_signals(signals_path, bars.back().date, runs);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "error: %s\n", error.what());
         return 1;
