@@ -124,8 +124,7 @@
     <p><span id="subtitle"></span> Daily data from Yahoo Finance. Idle cash earns <span id="rf"></span>
     and the index is given a flat <span id="div"></span> dividend yield, an assumption. The index itself
     cannot be bought, and taxes are ignored. This is a test of simple rules, not investment advice.</p>
-    <p>The code was written by Claude, an AI.
-    <a href="https://github.com/aria-math-dev/nifty-backtester">Source</a></p>
+    <p><a href="https://github.com/aria-math-dev/nifty-backtester">Source</a></p>
   </footer>
 </main>
 
@@ -564,7 +563,7 @@ function restore() {
   }
 }
 
-const SECONDS = 30, REST = 3;  // one pass whatever the range, then a pause on the finished chart
+const SECONDS = 90, REST = 3;  // one pass whatever the range, then a pause on the finished chart
 // held: the pointer is over something that is rebuilt on each frame, so it could not be hovered or clicked
 let frame = 0, held = false;
 function stop() {
