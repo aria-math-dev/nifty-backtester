@@ -16,6 +16,23 @@ python3 scripts/fetch_nifty.py                # writes data/nifty50.csv
 ./build/backtester data/nifty50.csv --rf 0.065 --folds
 ```
 
+## Results on NIFTY 50
+
+Daily bars from Yahoo Finance (`^NSEI`), 12 Oct 2009 to 24 Dec 2026 (4224 bars), risk-free 6.5%,
+costs 10 bps buy, 10 bps sell, 5 bps slippage. Run on 26 Dec 2026 by the
+[backtest workflow](../../actions/workflows/backtest.yml).
+
+| Strategy | Return | CAGR | Volatility | Sharpe | Max drawdown | Trades |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Buy and hold | 410.4% | 10.2% | 16.5% | 0.28 | 38.4% | 1 |
+| SMA 50/200 | 168.3% | 6.1% | 12.5% | 0.01 | 39.4% | 25 |
+| Momentum 126 | 140.5% | 5.4% | 11.6% | -0.05 | 36.9% | 159 |
+| Walk-forward SMA | 162.2% | 5.9% | 11.0% | -0.01 | 17.9% | 87 |
+
+**No strategy here beats buy-and-hold on return or Sharpe.** Walk-forward roughly halves the worst
+drawdown, but gives up much of the return to do it. Its chosen pairs averaged a Sharpe of about 0.8
+on the data they were fitted to and about 0 on unseen data, which is what overfitting looks like.
+
 ## How it avoids cheating
 
 - **No lookahead by construction.** A strategy receives one closed bar at a time and returns a
