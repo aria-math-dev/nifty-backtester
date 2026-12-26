@@ -78,12 +78,13 @@ def main() -> None:
             equity_path = pathlib.Path(temp) / f"{ident}.csv"
             signal_path = pathlib.Path(temp) / f"{ident}-signals.csv"
             summary_path = pathlib.Path(temp) / f"{ident}-summary.csv"
+            trade_path = pathlib.Path(temp) / f"{ident}-trades.csv"
             subprocess.run(
                 [args.binary, str(args.data), "--rf", str(RF), "--div-yield", str(DIV),
                  "--buy-bps", str(buy), "--sell-bps", str(sell),
                  "--slippage-bps", str(slippage),
                  "--csv", str(equity_path), "--signals", str(signal_path),
-                 "--summary", str(summary_path)],
+                 "--summary", str(summary_path), "--trades", str(trade_path)],
                 check=True, stdout=subprocess.DEVNULL)
             rows = read_rows(equity_path)
             # Every curve starts at 1 on the close before the first scored day.
@@ -91,7 +92,11 @@ def main() -> None:
             dates = [price_dates[first - 1]] + [row["date"] for row in rows]
             series = {key: [1] + [round(float(row[key]), 6) for row in rows]
                       for key in rows[0] if key != "date"}
-            presets.append({"id": ident, "label": label, "series": series})
+            trades = {key: [] for key in series}
+            for row in read_rows(trade_path):
+                trades[row["strategy"]].append(
+                    [dates.index(row["date"]), int(row["side"] == "buy"), round(float(row["price"]), 2)])
+            presets.append({"id": ident, "label": label, "series": series, "trades": trades})
             if ident == "base":
                 signals = read_rows(signal_path)
                 rules = [{"key": row["strategy"], "name": row["name"], "kind": row["kind"],

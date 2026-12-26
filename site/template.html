@@ -49,6 +49,9 @@
          padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none;
          font-variant-numeric: tabular-nums; z-index: 1; }
   .scroll { overflow-x: auto; }
+  #log { min-height: 190px; }
+  .chart #paused { position: absolute; right: 0; top: -14px; }
+  #log td:nth-child(2) { text-align: left; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; padding-left: 0; }
@@ -79,11 +82,17 @@
 
   <div class="chart">
     <p id="valueTitle"></p>
+    <p id="paused" hidden>Paused while you point at it</p>
     <svg id="value" role="img" aria-label="Value of one lakh over time"></svg>
     <p>Fall from the previous peak, percent. Drag either chart to zoom, double-click to reset.</p>
     <svg id="draw" role="img" aria-label="Drawdown over time"></svg>
     <div class="tip" id="tip"></div>
   </div>
+
+  <h2 id="logTitle"></h2>
+  <p class="muted">On the top chart, a triangle pointing up is a buy and one pointing down is a sell. The latest
+  five are listed here. The index itself cannot be bought, so these are the rules' trades on paper.</p>
+  <div class="scroll" id="log"><table id="trades"></table></div>
 
   <h2 id="statsTitle"></h2>
   <p class="muted">The thickest line is plain holding, the one to beat. The dashed line holds a fixed share with no
@@ -231,7 +240,7 @@ function drawChart(node, height, lines, format, labelEnds, showDates) {
   const brush = svg("rect", { y: m.t, height: height - m.t - m.b, fill: "var(--muted)", opacity: .15,
                               width: 0 }, node);
   const hit = svg("rect", { x: m.l, y: 0, width: width - m.l - m.r, height, fill: "transparent" }, node);
-  return { node, hit, cross, brush, x, m, width };
+  return { node, hit, cross, brush, x, y, m, width };
 }
 
 function indexAt(chart, clientX) {
@@ -274,6 +283,37 @@ function key(s, parent) {
   el("span", { className: s.dashed ? "key dashed" : "key" }, parent).style.borderTopColor = s.color;
 }
 
+// every buy and sell of the shown rules between the range start and the last day drawn
+function tradesDrawn() {
+  const made = DATA.presets.find(p => p.id === view.preset).trades;
+  return SERIES.filter(s => s.on).flatMap(s => made[s.key]
+    .filter(([i]) => i >= view.a && i <= view.shown)
+    .map(([i, buy, price]) => ({ s, i, buy, price })));
+}
+
+function markTrades(chart, lines, trades) {
+  for (const t of trades) {
+    const x = chart.x(t.i), y = chart.y(lines.get(t.s.key)[t.i - view.a]), up = t.buy ? -1 : 1;
+    svg("path", { d: `M${x} ${y + 5 * up}l4.5 ${-8 * up}h-9z`, fill: t.s.color, stroke: "var(--page)",
+                  "pointer-events": "none" }, chart.node);
+  }
+}
+
+function listTrades(trades) {
+  $("logTitle").textContent = `${trades.length} trades up to ${niceDate(DATA.dates[view.shown])}`;
+  const table = $("trades");
+  table.replaceChildren();
+  for (const t of trades.sort((p, q) => q.i - p.i).slice(0, 5)) {
+    const row = el("tr", {}, table);
+    el("td", { textContent: niceDate(DATA.dates[t.i]) }, row);
+    const name = el("td", {}, row);
+    key(t.s, name);
+    name.append(t.s.label);
+    el("td", { textContent: (t.buy ? "Bought at " : "Sold at ") +
+      t.price.toLocaleString("en-IN", { maximumFractionDigits: 0 }) }, row);
+  }
+}
+
 function render() {
   const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
   const values = shown.map(s => ({ color: s.color, dashed: s.dashed,
@@ -285,6 +325,9 @@ function render() {
     drawChart($("value"), 320, values, t => +t.toFixed(2), true, true),
     drawChart($("draw"), 170, falls, t => +t.toFixed(0), false, false),
   ];
+  const trades = tradesDrawn();
+  markTrades(geometry[0], new Map(shown.map((s, k) => [s.key, values[k].ys])), trades);
+  listTrades(trades);
   for (const chart of geometry) {
     chart.hit.addEventListener("pointermove", e => hover(chart, e));
     chart.hit.addEventListener("pointerdown", e => { dragFrom = indexAt(chart, e.clientX); });
@@ -346,13 +389,16 @@ function rangeStart(name) {
   return Math.max(0, day.findIndex(d => d >= from));
 }
 function setRange(name) {
+  const playing = frame;
   stop();
   view.a = rangeStart(name); view.b = view.shown = last; view.range = name;
   render();
+  if (playing) play();
 }
 
-const SECONDS = 15;  // length of one replay, whatever the range
-let frame = 0;
+const SECONDS = 30, REST = 3;  // one pass whatever the range, then a pause on the finished chart
+// held: the pointer is over something that is rebuilt on each frame, so it could not be hovered or clicked
+let frame = 0, held = false;
 function stop() {
   cancelAnimationFrame(frame);
   frame = 0;
@@ -361,12 +407,15 @@ function stop() {
 }
 function play() {
   if (frame) { stop(); render(); return; }
-  let began = null;
+  let played = 0, before = null;
   const step = now => {
-    began ??= now;
-    const share = Math.min(1, (now - began) / (SECONDS * 1000));
-    view.shown = Math.max(view.a + 2, Math.round(view.a + share * (view.b - view.a)));
-    if (share < 1) frame = requestAnimationFrame(step); else stop();
+    frame = requestAnimationFrame(step);
+    if (!held) played += now - (before ?? now);
+    before = now;
+    const share = Math.min(1, played % ((SECONDS + REST) * 1000) / (SECONDS * 1000));
+    const upto = Math.max(view.a + 2, Math.round(view.a + share * (view.b - view.a)));
+    if (held || upto === view.shown) return;
+    view.shown = upto;
     render();
   };
   frame = requestAnimationFrame(step);
@@ -393,6 +442,10 @@ function setup() {
       button.disabled = true;
       button.title = "Fills in after a few trading days";
     }
+  }
+  for (const node of [document.querySelector(".chart"), $("stats")]) {
+    node.addEventListener("pointerenter", () => { held = true; $("paused").hidden = !frame; });
+    node.addEventListener("pointerleave", () => { held = false; $("paused").hidden = true; });
   }
   for (const p of DATA.presets) el("option", { value: p.id, textContent: p.label }, $("costs"));
   $("costs").value = view.preset;

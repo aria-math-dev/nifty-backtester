@@ -61,6 +61,7 @@ void set_value(Options& options, const std::string& flag, const std::string& tex
     else if (flag == "--falls") options.falls = text;
     else if (flag == "--signals") options.signals = text;
     else if (flag == "--summary") options.summary = text;
+    else if (flag == "--trades") options.trades = text;
     else if (flag == "--capital") {
         costs.tax.capital = to_number(flag, text, 1e12);
         if (costs.tax.capital <= 0) throw std::invalid_argument("--capital must be above 0");
@@ -91,7 +92,8 @@ const char* usage() {
            "  --summary FILE    write each strategy's headline numbers to FILE\n"
            "  --csv FILE        write every strategy's daily value to FILE\n"
            "  --falls FILE      write every strategy's daily fall from its peak to FILE\n"
-           "  --signals FILE    write what each strategy does at the next open to FILE\n";
+           "  --signals FILE    write what each strategy does at the next open to FILE\n"
+           "  --trades FILE     write every buy and sell, with its fill price, to FILE\n";
 }
 
 Options parse_options(const std::vector<std::string>& args) {

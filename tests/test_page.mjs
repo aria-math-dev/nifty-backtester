@@ -46,6 +46,11 @@ for (const rule of summary) {
   expect(Math.abs(Math.min(...fallsOf(values)) + 100 * Number(rule.max_drawdown)) < 1e-4,
     `${rule.strategy}: the lower chart's deepest point is not the largest fall`);
 }
+const base = DATA.presets.find(p => p.id === "base");
+for (const rule of summary) {
+  expect(base.trades[rule.strategy].length === Number(rule.trades),
+    `${rule.strategy}: the page marks ${base.trades[rule.strategy].length} trades, the program made ${rule.trades}`);
+}
 expect(summary.length === 5, "expected five rules");
 expect(metrics([1, 1.1, 1.2], 0, 2).sharpe === null, "a few days are not turned into a yearly figure");
 if (failures) process.exit(1);

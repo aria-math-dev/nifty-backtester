@@ -250,6 +250,19 @@ void write_summary(const std::string& path, const std::vector<Run>& runs, double
     if (!file) throw std::runtime_error("cannot write " + path);
 }
 
+void write_trades(const std::string& path, const std::vector<Run>& runs) {
+    std::ofstream file(path);
+    file.precision(10);
+    file << "strategy,date,side,price\n";
+    for (const Run& run : runs) {
+        for (const Trade& trade : run.result.trades) {
+            file << run.key << ',' << trade.date << ',' << (trade.is_buy ? "buy" : "sell") << ','
+                 << trade.price << '\n';
+        }
+    }
+    if (!file) throw std::runtime_error("cannot write " + path);
+}
+
 }  // namespace
 
 void print_report(const std::vector<Bar>& bars, const Options& options,
@@ -275,6 +288,7 @@ void write_files(const std::vector<Bar>& bars, const Options& options,
     if (!options.falls.empty()) write_daily(options.falls, dates, runs, falls_of(runs));
     if (!options.signals.empty()) write_signals(options.signals, bars.back().date, runs);
     if (!options.summary.empty()) write_summary(options.summary, runs, options.costs.annual_rf);
+    if (!options.trades.empty()) write_trades(options.trades, runs);
 }
 
 }  // namespace bt
