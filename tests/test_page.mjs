@@ -69,6 +69,12 @@ for (const [, name, low, high] of ranges) {
     `${rule.strategy}: the page's luck range is ${onPage}, the program's ${low} to ${high}`);
 }
 expect(luckRange(held, held, 0, 2) === null, "a few days give no luck range");
+// the 1Y button has to reach back a full year, or every yearly figure in that view is blank
+const last = day.length - 1;
+const rangeStart = new Function("day", "last", "liveStart",
+  `${page.match(/^function rangeStart[\s\S]*?^}$/m)[0]}\nreturn rangeStart;`)(day, last, -1);
+expect(day[last] - day[rangeStart("1Y")] >= 365.25 && day[last] - day[rangeStart("1Y")] < 380,
+  "the 1Y view is not a full year");
 const base = DATA.presets.find(p => p.id === "base");
 for (const rule of summary) {
   expect(base.trades[rule.strategy].length === Number(rule.trades),

@@ -508,7 +508,8 @@ function rangeStart(name) {
   if (name === "All") return 0;
   if (name === "Since live") return liveStart;
   const from = day[last] - (name === "5Y" ? 5 : 1) * 365.25;
-  return Math.max(0, day.findIndex(d => d >= from));
+  // the last day on or before that date, so the view is never a day short of a year
+  return Math.max(0, day.findLastIndex(d => d <= from));
 }
 function setRange(name) {
   const playing = frame;
