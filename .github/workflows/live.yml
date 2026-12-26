@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: "17 12 * * 1-5"  # 17:47 IST on weekdays, after the close
   workflow_dispatch:
+    inputs:
+      accept_new_history:
+        description: Publish even though past prices differ from the live page
+        type: boolean
   push:
     branches: [main]
     paths: [".github/workflows/live.yml", "requirements.txt", "site/**", "scripts/**", "src/**", "include/**"]
@@ -41,6 +45,15 @@ jobs:
           fi
           python3 scripts/build_site.py data/nifty50.csv --out out/site --record publish/forward.csv
           echo "sha256=$(sha256sum out/site/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Stop if the past has changed since the last publish
+        if: ${{ !inputs.accept_new_history }}
+        shell: bash
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          code=$(curl -sS --retry 3 -o published.html -w '%{http_code}' "$url")
+          if [ "$code" = 404 ]; then exit 0; fi  # nothing published yet
+          [ "$code" = 200 ] || { echo "could not read the live page: HTTP $code" >&2; exit 1; }
+          python3 scripts/check_history.py published.html out/site/index.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: record

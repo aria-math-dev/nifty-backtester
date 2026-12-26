@@ -43,6 +43,7 @@ if(Python3_FOUND)
            $<TARGET_FILE:backtester>)
   add_test(NAME merge COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_merge.py)
   add_test(NAME fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_fetch.py)
+  add_test(NAME history COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_history.py)
   if(BT_NODE AND BT_WASM_LD AND BT_CLANGXX)
     add_test(NAME page COMMAND ${BT_NODE} ${CMAKE_SOURCE_DIR}/tests/test_page.mjs
              $<TARGET_FILE:backtester>)

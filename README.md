@@ -74,8 +74,9 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - The figures are written once, in `include/bt/figures.hpp`. The dashboard runs that same file,
   compiled to WebAssembly, so building the page needs clang and wasm-ld (`apt install clang lld`).
 - Every formula and assumption is in [docs/METHOD.md](docs/METHOD.md).
-- The daily job stops on a stale, short or implausible download and opens an issue. Jobs that
-  install packages cannot write to the repository. Versions are locked in `requirements.txt`
+- The daily job stops on a stale, short or implausible download and opens an issue. It also stops if
+  past prices differ from the live page's; if the new ones are right, run the workflow by hand with
+  "accept new history" ticked. Jobs that install packages cannot write to the repository. Versions are locked in `requirements.txt`
   (rebuild it with `uv pip compile --universal --python-version 3.12 --generate-hashes`).
 - CI builds with gcc and clang, with and without memory checks, runs clang-tidy, throws random files at
   the price reader, and fails if the tests and one full report run less than 90% of the lines.
