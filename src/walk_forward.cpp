@@ -35,7 +35,7 @@ bool WalkForwardSma::fit_and_signal() {
         SmaCross candidate(p.fast, p.slow);
         // Every candidate is scored over the same bars: those after `warmup_`.
         const Result result = run_backtest(window_, candidate, costs_, warmup_);
-        const double sharpe = compute_metrics(result).sharpe;
+        const double sharpe = compute_metrics(result, costs_.annual_rf).sharpe;
         if (!found || sharpe > best.train_sharpe) {
             best = {window_.back().date, p, sharpe};
             found = true;

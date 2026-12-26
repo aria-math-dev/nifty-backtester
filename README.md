@@ -41,7 +41,7 @@ python3 scripts/fetch_nifty.py                # writes data/nifty50.csv
 
 - The NIFTY 50 index itself cannot be bought. Real trading would use an ETF or futures, with
   tracking error, rolls and margin that are not modelled.
-- The index is a price index, so dividends are left out. Cash earns nothing.
+- The index is a price index, so dividends are left out. Idle cash earns the `--rf` rate (0 by default).
 - Daily bars say nothing about latency or intraday execution. This is a research tool, not HFT.
 - All-in or all-out positions, fractional units, no shorting, no taxes on gains.
 - Trying many strategies and keeping the best one is still overfitting, walk-forward or not.

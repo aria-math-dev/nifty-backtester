@@ -72,6 +72,14 @@ void charges_costs_and_slippage() {
     check(near(r.equity[2], units * sell * 0.98), "round trip pays both sides");
 }
 
+void idle_cash_earns_the_risk_free_rate() {
+    Scripted never({});
+    bt::Costs costs;
+    costs.annual_rf = 0.0252;
+    const bt::Result r = bt::run_backtest(kThree, never, costs);
+    check(near(r.equity[2], 1.0001 * 1.0001 * 1.0001), "three days of interest on cash");
+}
+
 void never_looks_ahead() {
     const std::vector<bt::Bar> all = random_bars(600);
     const std::vector<bt::Bar> part(all.begin(), all.begin() + 450);
@@ -143,6 +151,7 @@ void reads_csv() {
 int main() {
     fills_at_next_open();
     charges_costs_and_slippage();
+    idle_cash_earns_the_risk_free_rate();
     never_looks_ahead();
     sma_matches_brute_force();
     metrics_by_hand();

@@ -41,7 +41,6 @@ int main(int argc, char** argv) {
     }
     try {
         bt::Costs costs;
-        double rf = 0;
         std::size_t train = 504, refit = 126;
         bool show_folds = false;
 
@@ -56,7 +55,7 @@ int main(int argc, char** argv) {
             if (flag == "--buy-bps") costs.buy_bps = value;
             else if (flag == "--sell-bps") costs.sell_bps = value;
             else if (flag == "--slippage-bps") costs.slippage_bps = value;
-            else if (flag == "--rf") rf = value;
+            else if (flag == "--rf") costs.annual_rf = value;
             else if (flag == "--train") train = static_cast<std::size_t>(value);
             else if (flag == "--refit") refit = static_cast<std::size_t>(value);
             else throw std::invalid_argument("unknown option " + flag);
@@ -81,13 +80,14 @@ int main(int argc, char** argv) {
         std::printf("%zu bars compared, %s to %s\n", bars.size() - train,
                     bars[train].date.c_str(), bars.back().date.c_str());
         std::printf("buy %.1f bps, sell %.1f bps, slippage %.1f bps, risk-free %.1f%%\n\n",
-                    costs.buy_bps, costs.sell_bps, costs.slippage_bps, 100 * rf);
+                    costs.buy_bps, costs.sell_bps, costs.slippage_bps,
+                    100 * costs.annual_rf);
         std::printf("%-18s %10s %8s %8s %7s %8s %9s %7s\n", "strategy", "return", "CAGR", "vol",
                     "Sharpe", "maxDD", "invested", "trades");
-        print_row("buy-and-hold", bt::run_backtest(bars, hold, costs, train), rf);
-        print_row("sma 50/200", bt::run_backtest(bars, sma, costs, train), rf);
-        print_row("momentum 126", bt::run_backtest(bars, momentum, costs, train), rf);
-        print_row("walk-forward sma", bt::run_backtest(bars, walk, costs, train), rf);
+        print_row("buy-and-hold", bt::run_backtest(bars, hold, costs, train), costs.annual_rf);
+        print_row("sma 50/200", bt::run_backtest(bars, sma, costs, train), costs.annual_rf);
+        print_row("momentum 126", bt::run_backtest(bars, momentum, costs, train), costs.annual_rf);
+        print_row("walk-forward sma", bt::run_backtest(bars, walk, costs, train), costs.annual_rf);
 
         if (show_folds) {
             std::printf("\nfitted on    fast  slow  in-sample Sharpe\n");

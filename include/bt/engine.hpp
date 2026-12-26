@@ -13,6 +13,7 @@ struct Costs {
     double buy_bps = 10;
     double sell_bps = 10;
     double slippage_bps = 5;  // fill price moves against you by this much
+    double annual_rf = 0;     // idle cash earns this; Sharpe is measured above it
 };
 
 struct Trade {

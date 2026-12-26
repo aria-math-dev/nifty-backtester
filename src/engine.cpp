@@ -32,7 +32,8 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
                 result.trades.push_back({bar.date, false, price, units, cost});
                 units = 0.0;
             }
-            // 2. Value the account at today's close.
+            // 2. Idle cash earns interest; value the account at today's close.
+            cash *= 1 + costs.annual_rf / 252.0;
             result.equity.push_back(cash + units * bar.close);
             if (units > 0.0) ++result.bars_invested;
         }

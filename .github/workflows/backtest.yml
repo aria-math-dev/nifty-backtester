@@ -1,0 +1,17 @@
+name: backtest on NIFTY 50
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/backtest.yml", "src/**", "include/**", "scripts/fetch_nifty.py"]
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install yfinance
+      - run: python3 scripts/fetch_nifty.py
+      - run: cmake -S . -B build && cmake --build build -j
+      - shell: bash
+        run: |
+          ./build/backtester data/nifty50.csv --rf 0.065 --folds | tee results.txt
+          { echo '```'; cat results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
