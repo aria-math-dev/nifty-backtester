@@ -53,6 +53,14 @@ python3 scripts/markets.py --end 2026-12-24   # same rules on other markets
 python3 scripts/live.py                       # watch during market hours
 ```
 
+With dividends included: download the NIFTY 50 price and total returns files by hand from
+[niftyindices.com](https://niftyindices.com/reports/historical-data) into `data/nse/`. Do not commit them.
+
+```sh
+python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
+./build/backtester data/nse_merged.csv --rf 0.065 --folds --sizing --years
+```
+
 ## How it works
 
 - A rule sees one day's close and trades at the next day's open, so it cannot see the future.

@@ -7,4 +7,5 @@ __pycache__/
 equity.csv
 chart.png
 data/markets/
+data/nse*
 __pycache__/

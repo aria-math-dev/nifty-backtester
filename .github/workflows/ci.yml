@@ -14,3 +14,4 @@ jobs:
       - run: ./build/backtester data/sample.csv --grid --tax
       - run: ./build/backtester data/sample.csv --sizing --years
       - run: python3 scripts/crosscheck.py data/sample.csv
+      - run: python3 tests/test_merge.py
