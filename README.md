@@ -7,29 +7,43 @@ The code and this README were written by Claude, an AI, at my direction.
 
 ## Results on NIFTY 50
 
-Daily bars from Yahoo Finance (`^NSEI`), 12 Oct 2009 to 24 Dec 2026 (4224 bars, 17.2 years),
-risk-free 6.5%, costs 10 bps buy, 10 bps sell, 5 bps slippage. Table as of 26 Dec 2026. The
-[backtest workflow](../../actions/workflows/backtest.yml) re-runs on code changes and publishes the
-chart and [full report](../../blob/results/results.txt) to the `results` branch.
+Daily bars from Yahoo Finance (`^NSEI`), 12 Oct 2009 to 24 Dec 2026 (4224 bars, 17.2 years).
+Risk-free 6.5%, costs 10 bps buy, 10 bps sell, 5 bps slippage, and a flat 1.3% dividend yield,
+which is an assumption. The [backtest workflow](../../actions/workflows/backtest.yml) stops the data
+at 24 Dec 2026 and publishes the chart and [full report](../../blob/results/results.txt), with a
+fingerprint of the data file, to the `results` branch.
 
 | Strategy | CAGR | Volatility | Sharpe | Max fall | Trades | Sharpe gap |
 | --- | ---: | ---: | ---: | ---: | ---: | :---: |
-| Buy and hold | 9.9% | 16.3% | 0.28 | 38.4% | 1 | |
-| SMA 50/200 | 5.9% | 12.3% | 0.02 | 39.4% | 25 | -0.56 to +0.04 |
-| Momentum 126 | 5.2% | 11.4% | -0.05 | 36.9% | 159 | -0.70 to +0.03 |
-| Walk-forward SMA | 5.8% | 10.9% | -0.01 | 17.9% | 87 | -0.66 to +0.11 |
-| Fixed mix 64% | 9.0% | 10.4% | 0.27 | 25.4% | 8 | -0.02 to +0.01 |
+| Buy and hold | 11.4% | 16.3% | 0.36 | 38.3% | 1 | |
+| SMA 50/200 | 6.9% | 12.3% | 0.09 | 38.5% | 25 | -0.57 to +0.03 |
+| Momentum 126 | 6.2% | 11.4% | 0.03 | 36.0% | 159 | -0.71 to +0.02 |
+| Walk-forward SMA | 6.9% | 10.9% | 0.09 | 17.0% | 85 | -0.65 to +0.14 |
+| Fixed mix 64% | 9.9% | 10.5% | 0.35 | 26.1% | 8 | -0.02 to +0.01 |
 
 ![Value of 1 lakh and drawdown over time](https://raw.githubusercontent.com/aria-math-dev/nifty-backtester/results/performance.png)
 
 - **No timing rule beat buy-and-hold** on return or Sharpe.
 - **Walk-forward's timing added little.** The fixed mix is in the market just as much with no timing
   at all, and it had a higher CAGR and Sharpe with slightly less volatility. Walk-forward's one
-  edge is a shallower worst fall (17.9% against 25.4%).
+  edge is a shallower worst fall (17.0% against 26.1%).
 - **The gaps could still be luck.** "Sharpe gap" is the 95% interval for a strategy's Sharpe minus
   buy-and-hold's, and every one includes zero.
-- **Fitting flatters.** The chosen SMA pairs averaged a Sharpe of 0.81 on the data they were fitted
-  to and -0.01 on unseen data.
+- **Fitting flatters.** The chosen SMA pairs averaged a Sharpe of 0.88 on the data they were fitted
+  to and 0.09 on unseen data.
+
+### With part of 2008
+
+The data starts on 17 Sep 2007, so a 200-day rule can first be scored on 8 Jul 2008. That takes in
+part of the 2008 crash, not its start. Walk-forward needs two years to fit and is left out.
+
+| Strategy | CAGR | Sharpe | Max fall |
+| --- | ---: | ---: | ---: |
+| Buy and hold | 11.9% | 0.35 | 45.2% |
+| SMA 50/200 | 7.6% | 0.14 | 38.5% |
+| Momentum 126 | 8.0% | 0.17 | 36.0% |
+
+Both rules fell less and still earned less, with a lower Sharpe.
 
 ## Run it
 
@@ -41,7 +55,7 @@ ctest --test-dir build --output-on-failure
 
 python3 -m venv .venv && . .venv/bin/activate
 pip install yfinance matplotlib
-python3 scripts/fetch_nifty.py                # writes data/nifty50.csv
+python3 scripts/fetch_nifty.py --end 2026-12-24   # writes data/nifty50.csv
 ./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv
 ./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --from 200   # earlier start
 python3 scripts/plot.py equity.csv chart.png
@@ -77,6 +91,7 @@ python3 scripts/plot.py equity.csv chart.png
 
 ## Limitations
 
+- The 2008 crash is only partly covered.
 - The NIFTY 50 index itself cannot be bought. Real trading would use an ETF or futures, with
   tracking error, rolls and margin that are not modelled.
 - The index is a price index with no dividends. `--div-yield` adds a flat yield instead, which is
