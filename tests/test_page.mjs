@@ -80,6 +80,30 @@ for (const rule of summary) {
   expect(base.trades[rule.strategy].length === Number(rule.trades),
     `${rule.strategy}: the page marks ${base.trades[rule.strategy].length} trades, the program made ${rule.trades}`);
 }
+expect(/<div class="group" id="ranges" role="group"/.test(page), "the date range buttons are not announced as a group");
+// a screen reader passes the arrow keys on only to a control such as a slider, then reads its value text
+for (const id of ["value", "draw"]) {
+  expect(page.includes(`<svg id="${id}" role="slider" tabindex="0"`), `the ${id} chart is not a slider`);
+}
+const said = {};
+const node = id => ({ parentElement: { getBoundingClientRect: () => ({}) },
+  setAttribute: (name, value) => { (said[id] ??= {})[name] = String(value); } });
+const keys = page.slice(page.indexOf("// what a screen reader says"), page.indexOf("function key("));
+const stubs = { $: node, DATA, view: { a: 0, b: last, shown: last }, niceDate: d => d, frame: 0,
+  point: () => {}, SERIES: [{ key: "buy_and_hold", label: "Buy and hold", on: true }],
+  curves: () => ({ buy_and_hold: held }),
+  geometry: [{ x: () => 0, node: { getBoundingClientRect: () => ({}) } }] };
+const load = () => new Function(...Object.keys(stubs), `${keys}\nreturn { readByKey, tellDay };`)(
+  ...Object.values(stubs));
+if (keys) load().readByKey(0, { key: "ArrowLeft", preventDefault() {} });
+expect(said.value?.["aria-valuenow"] === String(last - 1) &&
+  said.value["aria-valuetext"].startsWith(`${DATA.dates[last - 1]}. Buy and hold: \u20b9`),
+  "an arrow key does not tell a screen reader the day it moved to");
+// or the other chart's day changes as the keyboard reaches it, and is read out twice
+expect(said.draw === undefined, "reading one chart changes what the other says");
+stubs.view.shown = 100;  // as in the middle of a replay
+if (keys) load().tellDay("value", "draw");
+expect(said.value?.["aria-valuenow"] === String(last), "a screen reader is told the replay's half-drawn day");
 expect(summary.length >= 5, "rules are missing");
 expect(metrics([1, 1.1, 1.2], 0, 2).sharpe === null, "a few days are not turned into a yearly figure");
 if (failures) process.exit(1);

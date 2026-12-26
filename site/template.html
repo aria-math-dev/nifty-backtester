@@ -61,7 +61,6 @@
   .scroll { overflow-x: auto; }
   #log { min-height: 224px; }
   .chart #paused { position: absolute; right: 0; top: -14px; }
-  .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #log tr > * + * { padding-left: 10px; }
   #log tr > :nth-child(2) { text-align: left; white-space: normal; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -88,7 +87,7 @@
   <div class="note" id="note" hidden></div>
 
   <div class="controls">
-    <div class="group" id="ranges" aria-label="Date range"></div>
+    <div class="group" id="ranges" role="group" aria-label="Date range"></div>
     <label>Trading costs <select id="costs"></select></label>
     <button type="button" id="play">Replay</button>
   </div>
@@ -97,11 +96,10 @@
     <p id="valueTitle"></p>
     <div class="legend" id="legend"></div>
     <p id="paused" hidden>Paused while you point at it</p>
-    <svg id="value" role="img" tabindex="0" aria-label="Value of one lakh over time"></svg>
+    <svg id="value" role="slider" tabindex="0" aria-label="Value of one lakh over time"></svg>
     <p>Fall from the previous peak, percent. Drag either chart to zoom, double-click to reset.</p>
-    <svg id="draw" role="img" tabindex="0" aria-label="Drawdown over time"></svg>
+    <svg id="draw" role="slider" tabindex="0" aria-label="Drawdown over time"></svg>
     <div class="tip" id="tip"></div>
-    <p class="spoken" id="spoken" aria-live="polite"></p>
   </div>
 
   <h2 id="logTitle"></h2>
@@ -309,14 +307,14 @@ function point(i, px, py) {
       c.brush.setAttribute("width", Math.abs(c.x(i) - c.x(dragFrom)));
     }
   }
-  const tip = $("tip"), all = curves();
+  const tip = $("tip"), [date, ...rules] = dayText(i);
   tip.replaceChildren();
-  el("div", { textContent: niceDate(DATA.dates[i]) }, tip);
-  for (const s of SERIES.filter(s => s.on)) {
+  el("div", { textContent: date }, tip);
+  SERIES.filter(s => s.on).forEach((s, k) => {
     const row = el("div", {}, tip);
     key(s, row);
-    el("span", { textContent: `${s.label}: \u20b9${(all[s.key][i] / all[s.key][view.a]).toFixed(2)} lakh` }, row);
-  }
+    el("span", { textContent: rules[k] }, row);
+  });
   tip.style.display = "block";
   const left = px + 14;
   tip.style.left = (left + tip.offsetWidth > tip.parentElement.clientWidth ? left - tip.offsetWidth - 28 : left) + "px";
@@ -326,6 +324,26 @@ function point(i, px, py) {
 function unpoint() {
   $("tip").style.display = "none";
   for (const c of geometry) c.cross.setAttribute("visibility", "hidden");
+}
+
+// what a screen reader says for each chart: the day the arrow keys are on, and each rule's value then
+function dayText(i) {
+  const all = curves();
+  return [niceDate(DATA.dates[i]), ...SERIES.filter(s => s.on)
+    .map(s => `${s.label}: \u20b9${(all[s.key][i] / all[s.key][view.a]).toFixed(2)} lakh`)];
+}
+
+// The last day is view.b, not view.shown: a replay must not change what is read out.
+function tellDay(...charts) {
+  const i = Math.min(view.b, Math.max(view.a, cursor ?? view.b));
+  const text = dayText(i).join(". ");
+  for (const id of charts) {
+    const node = $(id);
+    node.setAttribute("aria-valuemin", view.a);
+    node.setAttribute("aria-valuemax", view.b);
+    node.setAttribute("aria-valuenow", i);
+    node.setAttribute("aria-valuetext", text);
+  }
 }
 
 let cursor = null;  // the day the keyboard is on
@@ -339,7 +357,7 @@ function readByKey(which, event) {
   cursor = Math.min(view.shown, Math.max(view.a, (cursor ?? view.shown) + step));
   const chart = geometry[which], panel = $("tip").parentElement.getBoundingClientRect();
   point(cursor, chart.x(cursor), chart.node.getBoundingClientRect().top - panel.top);
-  $("spoken").textContent = Array.from($("tip").children, row => row.textContent).join(". ");
+  tellDay(which ? "draw" : "value");
 }
 
 function key(s, parent) {
@@ -456,6 +474,7 @@ function render(tick) {
     ". Arrow keys read single days.");
   $("draw").setAttribute("aria-label", "Largest fall from a peak: " +
     shown.map((s, k) => `${s.label} ${(-Math.min(...falls[k].ys)).toFixed(1)} percent`).join(", ") + ".");
+  tellDay("value", "draw");
   const trades = tradesDrawn();
   markTrades(geometry[0], new Map(shown.map((s, k) => [s.key, values[k].ys])), trades);
   const figures = !tick || c === b || performance.now() - figuresAt >= 1000;
@@ -605,7 +624,7 @@ function setup() {
   $("costs").onchange = e => { view.preset = e.target.value; render(); save(); };
   $("value").addEventListener("keydown", e => readByKey(0, e));
   $("draw").addEventListener("keydown", e => readByKey(1, e));
-  for (const id of ["value", "draw"]) $(id).addEventListener("blur", () => { cursor = null; unpoint(); });
+  for (const id of ["value", "draw"]) $(id).addEventListener("blur", () => { cursor = null; unpoint(); tellDay(id); });
 
   buildFigures();
 
