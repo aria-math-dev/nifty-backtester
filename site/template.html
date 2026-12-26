@@ -423,7 +423,9 @@ function buildFigures() {
   }
 }
 
-function render() {
+// a replay redraws the lines every frame, but numbers that change that fast cannot be read
+let figuresAt = 0;
+function render(tick) {
   const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
   const values = shown.map(s => ({ color: s.color, dashed: s.dashed,
     width: s.kind === "benchmark" ? 2.25 : 1.5,
@@ -444,7 +446,8 @@ function render() {
     shown.map((s, k) => `${s.label} ${(-Math.min(...falls[k].ys)).toFixed(1)} percent`).join(", ") + ".");
   const trades = tradesDrawn();
   markTrades(geometry[0], new Map(shown.map((s, k) => [s.key, values[k].ys])), trades);
-  listTrades(trades);
+  const figures = !tick || c === b || performance.now() - figuresAt >= 1000;
+  if (figures) listTrades(trades);
   for (const chart of geometry) {
     chart.hit.addEventListener("pointermove", e => hover(chart, e));
     chart.hit.addEventListener("pointerdown", e => { dragFrom = indexAt(chart, e.clientX); });
@@ -472,12 +475,15 @@ function render() {
   $("verdict").textContent = `\u20b91 lakh held from ${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[b])} ` +
     `became \u20b9${held.toFixed(2)} lakh. The best timing rule, ${best.label}, ` +
     `reached \u20b9${timed.toFixed(2)} lakh.`;
-  $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
-  for (const s of SERIES) {
-    const q = metrics(all[s.key], a, c), num = v => v === null ? "\u2014" : v.toFixed(2);
-    s.toggle.setAttribute("aria-pressed", s.on);
-    [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
-     num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
+  if (figures) {
+    figuresAt = performance.now();
+    $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
+    for (const s of SERIES) {
+      const q = metrics(all[s.key], a, c), num = v => v === null ? "\u2014" : v.toFixed(2);
+      s.toggle.setAttribute("aria-pressed", s.on);
+      [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
+       num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
+    }
   }
   for (const button of $("ranges").children) {
     button.setAttribute("aria-pressed", button.dataset.range === view.range);
@@ -544,8 +550,9 @@ function play() {
     const upto = Math.max(view.a + 2, Math.round(view.a + share * (view.b - view.a)));
     if (held || upto === view.shown) return;
     view.shown = upto;
-    render();
+    render(true);
   };
+  figuresAt = 0;
   frame = requestAnimationFrame(step);
   $("play").textContent = "Stop";
 }
@@ -608,7 +615,7 @@ function setup() {
 restore();
 setup();
 render();
-addEventListener("resize", render);
+addEventListener("resize", () => render());
 $("play").onclick = play;
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
 </script>
