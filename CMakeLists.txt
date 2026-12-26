@@ -10,7 +10,8 @@ endif()
 add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/walk_forward.cpp
             src/app.cpp src/report.cpp)
 target_include_directories(bt PUBLIC include)
-target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic)
+# no fused multiply-add: results must not depend on the machine, and a * s - a * s must be zero
+target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic -ffp-contract=off)
 
 option(BT_WERROR "Treat warnings as errors" OFF)
 option(BT_SANITIZE "Build with address and undefined-behaviour checks" OFF)
