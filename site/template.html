@@ -73,6 +73,7 @@
     <div class="group" id="chips" aria-label="Lines shown"></div>
     <div class="group" id="ranges" aria-label="Date range"></div>
     <label>Costs <select id="costs"></select></label>
+    <button type="button" id="play">\u25b6 Replay</button>
   </div>
 
   <div class="panel">
@@ -115,7 +116,8 @@ const last = DATA.dates.length - 1;
 const liveStart = DATA.forward.length
   ? DATA.dates.indexOf(DATA.forward.reduce((m, r) => r.as_of < m ? r.as_of : m, DATA.forward[0].as_of))
   : -1;
-const view = { a: 0, b: last, range: "All", preset: "base" };
+// shown is the last day drawn; it trails b only while a replay is running.
+const view = { a: 0, b: last, shown: last, range: "All", preset: "base" };
 
 const curves = () => DATA.presets.find(p => p.id === view.preset).series;
 const niceDate = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB",
@@ -210,17 +212,18 @@ function drawChart(node, height, lines, format, labelEnds, showDates) {
   if (showDates) for (const t of dateTicks(a, b, width)) {
     svg("text", { x: x(t.i), y: height - 6, "text-anchor": "middle" }, node).textContent = t.text;
   }
+  const upto = view.shown - a + 1;  // axes cover the whole range, lines stop here
   for (const line of lines) {
-    const d = line.ys.map((v, k) => (k ? "L" : "M") + x(a + k).toFixed(1) + " " + y(v).toFixed(1)).join("");
+    const d = line.ys.slice(0, upto).map((v, k) => (k ? "L" : "M") + x(a + k).toFixed(1) + " " + y(v).toFixed(1)).join("");
     svg("path", { d, fill: "none", stroke: line.color, "stroke-width": 1.75, "stroke-linejoin": "round" }, node);
   }
   if (labelEnds && wide) {
-    const ends = lines.map(l => ({ l, at: y(l.ys[l.ys.length - 1]), v: l.ys[l.ys.length - 1] }))
+    const ends = lines.map(l => ({ l, at: y(l.ys[upto - 1]), v: l.ys[upto - 1] }))
       .sort((p, q) => p.at - q.at);
     ends.forEach((e, k) => { e.pos = k ? Math.max(e.at, ends[k - 1].pos + 16) : e.at; });
     for (const e of ends) {
-      svg("circle", { cx: width - m.r, cy: e.at, r: 4, fill: e.l.color }, node);
-      svg("text", { x: width - m.r + 9, y: e.pos + 4, class: "end" }, node).textContent =
+      svg("circle", { cx: x(view.shown), cy: e.at, r: 4, fill: e.l.color }, node);
+      svg("text", { x: x(view.shown) + 9, y: e.pos + 4, class: "end" }, node).textContent =
         "\u20b9" + e.v.toFixed(2) + " lakh";
     }
   }
@@ -236,7 +239,7 @@ function indexAt(chart, clientX) {
   const box = chart.node.getBoundingClientRect();
   const share = (clientX - box.left - chart.m.l) / (chart.width - chart.m.l - chart.m.r);
   const target = day[view.a] + Math.min(1, Math.max(0, share)) * (day[view.b] - day[view.a]);
-  let lo = view.a, hi = view.b;
+  let lo = view.a, hi = view.shown;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (day[mid] < target) lo = mid + 1; else hi = mid; }
   return lo;
 }
@@ -269,7 +272,7 @@ function hover(chart, event) {
 }
 
 function render() {
-  const { a, b } = view, all = curves(), shown = SERIES.filter(s => s.on);
+  const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
   const values = shown.map(s => ({ color: s.color,
     ys: all[s.key].slice(a, b + 1).map(v => v / all[s.key][a]) }));
   const falls = values.map(line => {
@@ -288,7 +291,8 @@ function render() {
       const to = indexAt(chart, e.clientX), from = dragFrom;
       dragFrom = null;
       if (from !== null && Math.abs(to - from) >= 5) {
-        view.a = Math.min(from, to); view.b = Math.max(from, to); view.range = "";
+        stop();
+        view.a = Math.min(from, to); view.b = view.shown = Math.max(from, to); view.range = "";
         render();
       }
     });
@@ -299,20 +303,20 @@ function render() {
     });
   }
   // The finding in words, for whatever range and costs are selected.
-  const grown = key => all[key][b] / all[key][a];
+  const grown = key => all[key][c] / all[key][a];
   const best = SERIES.filter(s => ["walk_forward", "sma_50_200", "momentum_126"].includes(s.key))
     .reduce((top, s) => grown(s.key) > grown(top.key) ? s : top);
   const held = grown("buy_and_hold"), timed = grown(best.key);
   $("verdict").textContent = `\u20b91 lakh held in NIFTY became \u20b9${held.toFixed(2)} lakh. ` +
     `The best timing rule here, ${best.label}, made it \u20b9${timed.toFixed(2)} lakh, ` +
     `${timed > held ? "ahead of" : "behind"} just holding.`;
-  $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[b])}`;
+  $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
   const table = $("stats");
   table.replaceChildren();
   const head = el("tr", {}, table);
   for (const t of ["Rule", "Return", "CAGR", "Volatility", "Sharpe", "Max fall"]) el("th", { textContent: t }, head);
   for (const s of SERIES) {
-    const q = metrics(all[s.key], a, b), row = el("tr", {}, table), name = el("td", {}, row);
+    const q = metrics(all[s.key], a, c), row = el("tr", {}, table), name = el("td", {}, row);
     el("span", { className: "dot" }, name).style.background = s.color;
     name.append(s.label);
     for (const t of [pct(q.total), pct(q.cagr), pct(q.vol), q.sharpe === null ? "\u2014" : q.sharpe.toFixed(2),
@@ -330,8 +334,31 @@ function rangeStart(name) {
   return Math.max(0, day.findIndex(d => d >= from));
 }
 function setRange(name) {
-  view.a = rangeStart(name); view.b = last; view.range = name;
+  stop();
+  view.a = rangeStart(name); view.b = view.shown = last; view.range = name;
   render();
+}
+
+const SECONDS = 15;  // length of one replay, whatever the range
+let frame = 0;
+function stop() {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  view.shown = view.b;
+  $("play").textContent = "\u25b6 Replay";
+}
+function play() {
+  if (frame) { stop(); render(); return; }
+  let began = null;
+  const step = now => {
+    began ??= now;
+    const share = Math.min(1, (now - began) / (SECONDS * 1000));
+    view.shown = Math.max(view.a + 2, Math.round(view.a + share * (view.b - view.a)));
+    if (share < 1) frame = requestAnimationFrame(step); else stop();
+    render();
+  };
+  frame = requestAnimationFrame(step);
+  $("play").textContent = "\u25a0 Stop";
 }
 
 function setup() {
@@ -391,6 +418,8 @@ function setup() {
 setup();
 render();
 addEventListener("resize", render);
+$("play").onclick = play;
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
 </script>
 </body>
 </html>
