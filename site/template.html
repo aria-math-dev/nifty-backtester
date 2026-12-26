@@ -513,7 +513,7 @@ function render(tick) {
       const luck = s.kind === "benchmark" ? null : luckRange(all[s.key], all.buy_and_hold, a, c);
       const gap = luck ? luck.map(x => (x >= 0 ? "+" : "") + x.toFixed(2)).join(" to ") : "\u2014";
       s.toggle.setAttribute("aria-pressed", s.on);
-      [inWords(DATA.signals[s.key] || ""), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
+      [nextSession(s.key, c), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
        gap, num(q.sortino), num(q.calmar)].forEach((t, k) => { s.cells[k].textContent = t; });
     }
   }
@@ -594,6 +594,11 @@ function play() {
 function inWords(signal) {
   if (signal.startsWith("HOLD ")) return signal.slice(5) + " in";
   return signal === "IN" ? "In" : "Cash";
+}
+
+// the signals are what each rule says now, so a table ending earlier has none to show
+function nextSession(rule, end) {
+  return end === last ? inWords(DATA.signals[rule] || "") : "\u2014";
 }
 
 function setup() {

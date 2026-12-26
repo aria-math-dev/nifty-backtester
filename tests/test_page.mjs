@@ -104,6 +104,12 @@ expect(said.draw === undefined, "reading one chart changes what the other says")
 stubs.view.shown = 100;  // as in the middle of a replay
 if (keys) load().tellDay("value", "draw");
 expect(said.value?.["aria-valuenow"] === String(last), "a screen reader is told the replay's half-drawn day");
+// the signals are today's, so a table that ends earlier in the history must not show them
+const nextSession = new Function("DATA", "last", ["inWords", "nextSession"]
+  .map(name => page.match(new RegExp(`^function ${name}[\\s\\S]*?^}$`, "m"))[0])
+  .join("\n") + "\nreturn nextSession;")(DATA, last);
+expect(nextSession("buy_and_hold", last) === "In" && nextSession("buy_and_hold", last - 1) === "\u2014",
+  "a table that ends in the past shows today's signal");
 expect(summary.length >= 5, "rules are missing");
 expect(metrics([1, 1.1, 1.2], 0, 2).sharpe === null, "a few days are not turned into a yearly figure");
 if (failures) process.exit(1);
