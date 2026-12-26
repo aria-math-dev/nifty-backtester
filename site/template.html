@@ -26,6 +26,7 @@
   h2 { font-size: 15px; margin: 28px 0 8px; }
   p { margin: 4px 0; }
   .muted { color: var(--muted); }
+  #verdict { font-size: 18px; margin-top: 12px; }
   .note { border: 1px solid var(--axis); border-left: 4px solid var(--s4); border-radius: 4px;
           padding: 8px 12px; margin-top: 12px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
@@ -60,6 +61,9 @@
 <main>
   <h1>NIFTY 50 rules, tested</h1>
   <p class="muted" id="subtitle"></p>
+  <p id="verdict"></p>
+  <noscript><div class="note">The numbers and charts need JavaScript, which this viewer is not running.
+  Open the file in Chrome, Edge or Safari.</div></noscript>
   <div class="note" id="note" hidden></div>
 
   <h2>Next session</h2>
@@ -294,6 +298,14 @@ function render() {
       for (const c of geometry) c.cross.setAttribute("visibility", "hidden");
     });
   }
+  // The finding in words, for whatever range and costs are selected.
+  const grown = key => all[key][b] / all[key][a];
+  const best = SERIES.filter(s => ["walk_forward", "sma_50_200", "momentum_126"].includes(s.key))
+    .reduce((top, s) => grown(s.key) > grown(top.key) ? s : top);
+  const held = grown("buy_and_hold"), timed = grown(best.key);
+  $("verdict").textContent = `\u20b91 lakh held in NIFTY became \u20b9${held.toFixed(2)} lakh. ` +
+    `The best timing rule here, ${best.label}, made it \u20b9${timed.toFixed(2)} lakh, ` +
+    `${timed > held ? "ahead of" : "behind"} just holding.`;
   $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[b])}`;
   const table = $("stats");
   table.replaceChildren();
