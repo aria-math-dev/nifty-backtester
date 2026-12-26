@@ -1,0 +1,4 @@
+# bug, speed and memory checks; style is left to review
+Checks: '-*,bugprone-*,performance-*,clang-analyzer-*,-bugprone-easily-swappable-parameters'
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'include/bt/.*'
