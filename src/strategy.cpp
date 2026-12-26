@@ -11,7 +11,6 @@ SmaCross::SmaCross(int fast, int slow) {
 }
 
 bool SmaCross::on_bar(const Bar& bar) {
-    // Running sums: each bar costs O(1) instead of re-adding the whole window.
     closes_.push_back(bar.close);
     fast_sum_ += bar.close;
     slow_sum_ += bar.close;
@@ -20,7 +19,7 @@ bool SmaCross::on_bar(const Bar& bar) {
         slow_sum_ -= closes_.front();
         closes_.pop_front();
     }
-    if (closes_.size() < slow_) return false;  // not enough history yet
+    if (closes_.size() < slow_) return false;
     return fast_sum_ / static_cast<double>(fast_) > slow_sum_ / static_cast<double>(slow_);
 }
 

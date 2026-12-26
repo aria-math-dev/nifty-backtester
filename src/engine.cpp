@@ -11,11 +11,47 @@ namespace {
 
 constexpr double kDaysPerYear = 365.25;
 
-// What 1 rupee, or 1 unit, grows to between two dates at an annual rate.
 double growth(double annual_rate, const std::string& from, const std::string& to) {
     if (annual_rate == 0) return 1.0;
     return std::pow(1 + annual_rate, (day_number(to) - day_number(from)) / kDaysPerYear);
 }
+
+int financial_year(const std::string& date) {
+    const int year = std::stoi(date.substr(0, 4));
+    const int month = std::stoi(date.substr(5, 2));
+    if (month >= 4) return year;
+    return year - 1;
+}
+
+// losses carry forward forever here, the real limit is 8 years
+struct TaxBook {
+    Tax tax;
+    double short_gain = 0, long_gain = 0, short_loss = 0, long_loss = 0;
+
+    void add(double gain, bool long_term) {
+        if (long_term) {
+            long_gain += gain;
+        } else {
+            short_gain += gain;
+        }
+    }
+
+    double close_year() {
+        double s = short_gain - short_loss;
+        double l = long_gain - long_loss;
+        // short term loss can cancel long term gain, not the other way
+        if (s < 0 && l > 0) {
+            const double used = std::min(-s, l);
+            s += used;
+            l -= used;
+        }
+        short_loss = std::max(0.0, -s);
+        long_loss = std::max(0.0, -l);
+        short_gain = long_gain = 0;
+        return tax.short_rate * std::max(0.0, s) +
+               tax.long_rate * std::max(0.0, l - tax.long_exempt / tax.capital);
+    }
+};
 
 std::string start_date(const std::vector<Bar>& bars, std::size_t trade_from) {
     if (bars.empty()) return "";
@@ -34,39 +70,68 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     Result result;
     result.start_date = start_date(bars, trade_from);
     double cash = 1.0;
-    double units = 0.0;  // fractional units are allowed
+    double units = 0.0;
     bool want_invested = false;
+    TaxBook book{costs.tax};
+    double basis = 0;
+    int bought_on = 0, year = 0;
 
     for (std::size_t i = 0; i < bars.size(); ++i) {
         const Bar& bar = bars[i];
         if (i >= trade_from) {
-            // 1. Since the previous close, cash earns interest and held units earn dividends.
             if (i > 0) {
                 cash *= growth(costs.annual_rf, bars[i - 1].date, bar.date);
                 units *= growth(costs.dividend_yield, bars[i - 1].date, bar.date);
             }
-            // 2. Fill yesterday's decision at today's open.
+            if (costs.tax.on) {
+                const int now = financial_year(bar.date);
+                if (year != 0 && now != year) {
+                    const double due = book.close_year();
+                    if (units > 0.0) {
+                        const double sold = due / bar.open;
+                        basis *= 1 - sold / units;
+                        units -= sold;
+                    } else {
+                        cash -= due;
+                    }
+                    result.tax_paid += due;
+                }
+                year = now;
+            }
             if (want_invested && units == 0.0) {
                 const double price = bar.open * (1 + slip);
                 units = cash / (price * (1 + buy_rate));
+                basis = cash;
+                bought_on = day_number(bar.date);
+                result.traded_sum += units * price / cash;
                 result.trades.push_back({bar.date, true, price, units, units * price * buy_rate});
                 cash = 0.0;
             } else if (!want_invested && units > 0.0) {
                 const double price = bar.open * (1 - slip);
                 const double cost = units * price * sell_rate;
-                cash = units * price - cost;
+                result.traded_sum += units * price / (cash + units * price);
+                cash += units * price - cost;
+                book.add(units * price - cost - basis, day_number(bar.date) - bought_on > 365);
                 result.trades.push_back({bar.date, false, price, units, cost});
                 units = 0.0;
             }
-            // 3. Value the account at today's close.
             result.dates.push_back(bar.date);
             result.equity.push_back(cash + units * bar.close);
             if (units > 0.0) result.invested_sum += 1;
         }
-        // 4. Only now does the strategy see today's bar and decide for tomorrow.
+        // decide at today's close, trade at tomorrow's open
         want_invested = strategy.on_bar(bar);
     }
     result.next_invested = want_invested;
+    if (costs.tax.on && !result.equity.empty()) {
+        if (units > 0.0) {
+            const Bar& last = bars.back();
+            book.add(units * last.close - basis, day_number(last.date) - bought_on > 365);
+        }
+        const double due = book.close_year();
+        result.equity.back() -= due;
+        result.tax_paid += due;
+    }
     return result;
 }
 
@@ -91,11 +156,17 @@ Result run_fixed_mix(const std::vector<Bar>& bars, double weight, const Costs& c
         }
         const double value = cash + units * bar.open;
         if (units == 0.0 || std::fabs(units * bar.open / value - weight) > band) {
-            const double change = weight * value / bar.open - units;  // + buys, - sells
+            const double change = weight * value / bar.open - units;
             if (change != 0.0) {
                 const bool is_buy = change > 0;
-                const double price = bar.open * (is_buy ? 1 + slip : 1 - slip);
-                const double cost = std::fabs(change) * price * (is_buy ? buy_rate : sell_rate);
+                double price = bar.open * (1 - slip);
+                double rate = sell_rate;
+                if (is_buy) {
+                    price = bar.open * (1 + slip);
+                    rate = buy_rate;
+                }
+                const double cost = std::fabs(change) * price * rate;
+                result.traded_sum += std::fabs(change) * price / value;
                 cash -= change * price + cost;
                 units += change;
                 result.trades.push_back({bar.date, is_buy, price, std::fabs(change), cost});
@@ -124,7 +195,8 @@ std::vector<double> excess_returns(const Result& result, double annual_rf) {
     std::vector<double> returns = daily_returns(result);
     if (annual_rf == 0) return returns;
     for (std::size_t i = 0; i < returns.size(); ++i) {
-        const std::string& before = i == 0 ? result.start_date : result.dates[i - 1];
+        std::string before = result.start_date;
+        if (i > 0) before = result.dates[i - 1];
         returns[i] -= growth(annual_rf, before, result.dates[i]) - 1.0;
     }
     return returns;
@@ -154,7 +226,67 @@ Metrics compute_metrics(const Result& result, double annual_rf) {
     metrics.sharpe =
         sharpe_ratio(excess_returns(result, annual_rf), metrics.periods_per_year);
     metrics.sharpe_error = std::sqrt((1 + metrics.sharpe * metrics.sharpe / 2) / metrics.years);
+
+    double mean = 0, downside = 0;
+    for (double x : excess_returns(result, annual_rf)) {
+        mean += x;
+        if (x < 0) downside += x * x;
+    }
+    mean /= static_cast<double>(n);
+    downside = std::sqrt(downside / static_cast<double>(n));
+    if (downside > 1e-12) {
+        metrics.sortino = mean / downside * std::sqrt(metrics.periods_per_year);
+    }
+    if (metrics.max_drawdown > 1e-12) metrics.calmar = metrics.cagr / metrics.max_drawdown;
+
+    std::vector<double> sorted = daily_returns(result);
+    std::sort(sorted.begin(), sorted.end());
+    const std::size_t tail = std::max<std::size_t>(1, n * 5 / 100);
+    metrics.var95 = -sorted[tail - 1];
+    for (std::size_t i = 0; i < tail; ++i) metrics.cvar95 -= sorted[i] / static_cast<double>(tail);
+
+    metrics.turnover = result.traded_sum / metrics.years;
+
+    double high = 1.0;
+    int high_day = day_number(result.start_date);
+    bool under = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const int day = day_number(result.dates[i]);
+        const bool recovered = result.equity[i] >= high;
+        if (!recovered || under) {
+            metrics.longest_drawdown_days =
+                std::max(metrics.longest_drawdown_days, day - high_day);
+        }
+        under = !recovered;
+        if (recovered) {
+            high = result.equity[i];
+            high_day = day;
+        }
+    }
     return metrics;
+}
+
+Relative compare(const Result& result, const Result& benchmark, double annual_rf) {
+    const std::vector<double> x = excess_returns(result, annual_rf);
+    const std::vector<double> b = excess_returns(benchmark, annual_rf);
+    if (x.size() != b.size()) throw std::invalid_argument("compare needs the same bars");
+    Relative relative;
+    if (x.size() < 2) return relative;
+    const double n = static_cast<double>(x.size());
+    double mean_x = 0, mean_b = 0, covariance = 0, variance = 0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        mean_x += x[i] / n;
+        mean_b += b[i] / n;
+    }
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        covariance += (x[i] - mean_x) * (b[i] - mean_b);
+        variance += (b[i] - mean_b) * (b[i] - mean_b);
+    }
+    if (variance <= 1e-18) return relative;
+    relative.beta = covariance / variance;
+    relative.alpha = (mean_x - relative.beta * mean_b) *
+                     compute_metrics(result, annual_rf).periods_per_year;
+    return relative;
 }
 
 }  // namespace bt

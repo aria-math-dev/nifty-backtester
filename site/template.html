@@ -116,7 +116,7 @@ const last = DATA.dates.length - 1;
 const liveStart = DATA.forward.length
   ? DATA.dates.indexOf(DATA.forward.reduce((m, r) => r.as_of < m ? r.as_of : m, DATA.forward[0].as_of))
   : -1;
-// shown is the last day drawn; it trails b only while a replay is running.
+// shown = last day drawn, smaller than b during a replay
 const view = { a: 0, b: last, shown: last, range: "All", preset: "base" };
 
 const curves = () => DATA.presets.find(p => p.id === view.preset).series;
@@ -136,7 +136,7 @@ function svg(tag, attrs, parent) {
   return node;
 }
 
-// Same definitions as compute_metrics in src/engine.cpp.
+// same formulas as src/engine.cpp
 function metrics(v, a, b) {
   const years = (day[b] - day[a]) / 365.25, n = b - a;
   let peak = v[a], maxdd = 0;
@@ -149,11 +149,15 @@ function metrics(v, a, b) {
     x.push(ret - (Math.pow(1 + DATA.rf, (day[i] - day[i - 1]) / 365.25) - 1));
   }
   const mean = s => s.reduce((t, y) => t + y, 0) / s.length;
+  const down = Math.sqrt(mean(x.map(y => Math.min(0, y) ** 2)));
   const sd = s => { const m = mean(s); return Math.sqrt(s.reduce((t, y) => t + (y - m) ** 2, 0) / (s.length - 1)); };
   const ppy = n / years, long = years >= 1;
+  const cagr = long ? Math.pow(v[b] / v[a], 1 / years) - 1 : null;
   return {
     total: v[b] / v[a] - 1,
-    cagr: long ? Math.pow(v[b] / v[a], 1 / years) - 1 : null,
+    cagr,
+    sortino: long && down > 1e-12 ? mean(x) / down * Math.sqrt(ppy) : null,
+    calmar: long && maxdd > 1e-12 ? cagr / maxdd : null,
     vol: n > 1 ? sd(r) * Math.sqrt(ppy) : null,
     sharpe: long && sd(x) > 1e-12 ? mean(x) / sd(x) * Math.sqrt(ppy) : null,
     maxdd,
@@ -314,12 +318,14 @@ function render() {
   const table = $("stats");
   table.replaceChildren();
   const head = el("tr", {}, table);
-  for (const t of ["Rule", "Return", "CAGR", "Volatility", "Sharpe", "Max fall"]) el("th", { textContent: t }, head);
+  const columns = ["Rule", "Return", "CAGR", "Volatility", "Sharpe", "Sortino", "Calmar", "Max fall"];
+  for (const t of columns) el("th", { textContent: t }, head);
   for (const s of SERIES) {
     const q = metrics(all[s.key], a, c), row = el("tr", {}, table), name = el("td", {}, row);
     el("span", { className: "dot" }, name).style.background = s.color;
     name.append(s.label);
-    for (const t of [pct(q.total), pct(q.cagr), pct(q.vol), q.sharpe === null ? "\u2014" : q.sharpe.toFixed(2),
+    const num = v => v === null ? "\u2014" : v.toFixed(2);
+    for (const t of [pct(q.total), pct(q.cagr), pct(q.vol), num(q.sharpe), num(q.sortino), num(q.calmar),
                      pct(q.maxdd)]) el("td", { textContent: t }, row);
   }
   for (const button of $("ranges").children) {

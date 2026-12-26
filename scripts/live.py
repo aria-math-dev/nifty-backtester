@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Watch NIFTY during market hours, on your own computer.
+"""Watch NIFTY during market hours. Prices may be delayed; nothing is traded.
 
-Shows what each rule said at the last close, and what it would say if today closed at the
-latest price. Prices come from Yahoo Finance and may be delayed. Nothing is traded.
-
-Needs: pip install yfinance, and a built backtester.
 Usage: python3 scripts/live.py [--every 60] [--once]
 """
 import argparse

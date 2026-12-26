@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Chart value and drawdown from the file written by `backtester --csv`.
-
-Usage: python3 scripts/plot.py equity.csv chart.png   (needs matplotlib)
-"""
+"""Chart value and drawdown from `backtester --csv` output (needs matplotlib)."""
 import csv
 import datetime
 import sys

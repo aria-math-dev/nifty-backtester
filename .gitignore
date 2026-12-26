@@ -6,3 +6,5 @@ __pycache__/
 .venv/
 equity.csv
 chart.png
+data/markets/
+__pycache__/

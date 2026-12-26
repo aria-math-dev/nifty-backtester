@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Download NIFTY 50 daily bars from Yahoo Finance into data/nifty50.csv.
-
-Needs: pip install yfinance
-Use --end YYYY-MM-DD to stop at a fixed date, so a later run covers the same days.
-Use --completed-only to leave out today's bar while the market may still be trading.
-"""
+"""Download daily prices from Yahoo Finance (pip install yfinance)."""
 import argparse
 import datetime
 import pathlib
@@ -20,10 +15,14 @@ def main() -> None:
                         help="last date to keep, YYYY-MM-DD")
     parser.add_argument("--completed-only", action="store_true",
                         help="drop today's bar before 16:00 IST")
+    parser.add_argument("--start", type=datetime.date.fromisoformat,
+                        help="first date to keep, YYYY-MM-DD")
+    parser.add_argument("--symbol", default="^NSEI", help="Yahoo Finance symbol")
+    parser.add_argument("--out", type=pathlib.Path,
+                        default=pathlib.Path(__file__).resolve().parent.parent / "data" / "nifty50.csv")
     args = parser.parse_args()
 
-    out = pathlib.Path(__file__).resolve().parent.parent / "data" / "nifty50.csv"
-    frame = yf.Ticker("^NSEI").history(period="max", interval="1d", auto_adjust=False)
+    frame = yf.Ticker(args.symbol).history(period="max", interval="1d", auto_adjust=False)
     if frame.empty:
         sys.exit("Yahoo returned no data. Try again later.")
     frame = frame[["Open", "High", "Low", "Close"]].dropna()
@@ -31,10 +30,12 @@ def main() -> None:
     now = datetime.datetime.now(zoneinfo.ZoneInfo("Asia/Kolkata"))
     if args.completed_only and now.hour < 16:
         frame = frame[frame.index < now.date().isoformat()]
+    if args.start:
+        frame = frame[frame.index >= args.start.isoformat()]
     if args.end:
         frame = frame[frame.index <= args.end.isoformat()]
-    frame.to_csv(out, index_label="Date")
-    print(f"wrote {len(frame)} bars to {out}")
+    frame.to_csv(args.out, index_label="Date")
+    print(f"wrote {len(frame)} bars to {args.out}")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,16 @@ add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/wal
 target_include_directories(bt PUBLIC include)
 target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic)
 
+option(BT_WERROR "Treat warnings as errors" OFF)
+option(BT_SANITIZE "Build with address and undefined-behaviour checks" OFF)
+if(BT_WERROR)
+  target_compile_options(bt PUBLIC -Werror)
+endif()
+if(BT_SANITIZE)
+  target_compile_options(bt PUBLIC -fsanitize=address,undefined -fno-sanitize-recover=all -g)
+  target_link_options(bt PUBLIC -fsanitize=address,undefined)
+endif()
+
 add_executable(backtester src/main.cpp)
 target_link_libraries(backtester PRIVATE bt)
 

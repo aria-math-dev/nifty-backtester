@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Build the dashboard from a price file by running the backtester.
+"""Make the dashboard page from a price file.
 
-Every number on the page comes from the C++ engine; this script only collects them.
-
-Usage: python3 scripts/build_site.py data/nifty50.csv --out out/site [--record forward.csv]
+Usage: python3 scripts/build_site.py data/nifty50.csv --out out/site
 """
 import argparse
 import csv

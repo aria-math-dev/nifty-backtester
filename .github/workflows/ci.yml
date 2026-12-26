@@ -3,9 +3,13 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        memory_checks: ["OFF", "ON"]
     steps:
       - uses: actions/checkout@v5
-      - run: cmake -S . -B build
+      - run: cmake -S . -B build -DBT_WERROR=ON -DBT_SANITIZE=${{ matrix.memory_checks }}
       - run: cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
-      - run: ./build/backtester data/sample.csv
+      - run: ./build/backtester data/sample.csv --grid --tax
+      - run: python3 scripts/crosscheck.py data/sample.csv

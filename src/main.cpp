@@ -23,10 +23,13 @@ const char* kUsage =
     "  --train N         walk-forward fit window in bars (default 504)\n"
     "  --refit N         bars between refits             (default 126)\n"
     "  --folds           print the parameters chosen at each refit\n"
+    "  --grid            Sharpe of every SMA pair, and whether the best beats luck\n"
+    "  --tax             Indian capital gains tax (drops the fixed mix)\n"
+    "  --capital N       starting rupees, for the tax-free allowance (default 100000)\n"
+    "  --summary FILE    write each strategy's headline numbers to FILE\n"
     "  --csv FILE        write every strategy's daily value to FILE\n"
     "  --signals FILE    write what each strategy does at the next open to FILE\n";
 
-// A finite number in [0, limit).
 double to_number(const std::string& flag, const std::string& text, double limit) {
     std::size_t used = 0;
     double value = -1;
@@ -57,7 +60,7 @@ std::size_t to_count(const std::string& flag, const std::string& text) {
 }
 
 struct Run {
-    std::string key;  // column name in files
+    std::string key;
     std::string name;
     bt::Result result;
 };
@@ -75,13 +78,13 @@ void write_csv(const std::string& path, const std::vector<Run>& runs) {
     if (!file) throw std::runtime_error("cannot write " + path);
 }
 
-// The fixed mix has no timing, so it reports the share it always holds.
 void write_signals(const std::string& path, const std::string& as_of,
                    const std::vector<Run>& runs) {
     std::ofstream file(path);
     file << "as_of,strategy,signal\n";
     for (const Run& run : runs) {
-        std::string signal = run.result.next_invested ? "IN" : "OUT";
+        std::string signal = "OUT";
+        if (run.result.next_invested) signal = "IN";
         if (run.key == "fixed_mix") {
             const double share = bt::compute_metrics(run.result).exposure;
             signal = "HOLD " + std::to_string(std::lround(100 * share)) + "%";
@@ -89,6 +92,71 @@ void write_signals(const std::string& path, const std::string& as_of,
         file << as_of << ',' << run.key << ',' << signal << '\n';
     }
     if (!file) throw std::runtime_error("cannot write " + path);
+}
+
+void write_summary(const std::string& path, const std::vector<Run>& runs, double rf) {
+    std::ofstream file(path);
+    file << "strategy,cagr,sharpe,max_drawdown,trades\n";
+    for (const Run& run : runs) {
+        const bt::Metrics m = bt::compute_metrics(run.result, rf);
+        file << run.key << ',' << m.cagr << ',' << m.sharpe << ',' << m.max_drawdown << ','
+             << m.trades << '\n';
+    }
+    if (!file) throw std::runtime_error("cannot write " + path);
+}
+
+void report_data(const std::vector<bt::Bar>& bars) {
+    std::size_t odd = 0, gaps = 0, jumps = 0;
+    std::string gap_dates, jump_dates;
+    for (std::size_t i = 0; i < bars.size(); ++i) {
+        const bt::Bar& bar = bars[i];
+        if (bar.open > bar.high || bar.open < bar.low || bar.close > bar.high ||
+            bar.close < bar.low) {
+            ++odd;
+        }
+        if (i == 0) continue;
+        if (bt::day_number(bar.date) - bt::day_number(bars[i - 1].date) > 7) {
+            if (++gaps <= 5) gap_dates += " " + bar.date;
+        }
+        if (std::fabs(bar.close / bars[i - 1].close - 1) > 0.10) {
+            if (++jumps <= 5) jump_dates += " " + bar.date;
+        }
+    }
+    if (odd) std::printf("data warning: %zu rows have an open or close outside high-low\n", odd);
+    if (gaps) {
+        std::printf("data warning: %zu gaps over a week, ending%s\n", gaps, gap_dates.c_str());
+    }
+    if (jumps) {
+        std::printf("data warning: %zu closes moved over 10%%, check they are real:%s\n", jumps,
+                    jump_dates.c_str());
+    }
+}
+
+void print_grid(const std::vector<bt::Bar>& bars, const std::vector<bt::SmaParams>& grid,
+                const bt::Costs& costs, std::size_t from) {
+    std::printf("\nevery SMA pair over the scored days (hindsight, not a forecast):\n");
+    std::printf("%6s %6s %8s %7s\n", "fast", "slow", "Sharpe", "maxDD");
+    std::vector<double> sharpes, best_excess;
+    double best = 0, periods = 0;
+    bt::SmaParams winner;
+    for (const bt::SmaParams& p : grid) {
+        bt::SmaCross sma(p.fast, p.slow);
+        const bt::Result result = bt::run_backtest(bars, sma, costs, from);
+        const bt::Metrics m = bt::compute_metrics(result, costs.annual_rf);
+        std::printf("%6d %6d %8.2f %6.1f%%\n", p.fast, p.slow, m.sharpe, 100 * m.max_drawdown);
+        if (sharpes.empty() || m.sharpe > best) {
+            best = m.sharpe;
+            winner = p;
+            periods = m.periods_per_year;
+            best_excess = bt::excess_returns(result, costs.annual_rf);
+        }
+        sharpes.push_back(m.sharpe);
+    }
+    const double luck = bt::expected_max_sharpe(sharpes);
+    std::printf("best of %zu: %d/%d with Sharpe %.2f. Luck alone would give about %.2f.\n"
+                "chance the best pair really beats that: %.0f%% (deflated Sharpe, approximate)\n",
+                grid.size(), winner.fast, winner.slow, best, luck,
+                100 * bt::probabilistic_sharpe(best_excess, periods, luck));
 }
 
 }  // namespace
@@ -101,13 +169,21 @@ int main(int argc, char** argv) {
     try {
         bt::Costs costs;
         std::size_t train = 504, refit = 126, from = 0;
-        bool show_folds = false;
-        std::string csv_path, signals_path;
+        bool show_folds = false, show_grid = false;
+        std::string csv_path, signals_path, summary_path;
 
         for (int i = 2; i < argc; ++i) {
             const std::string flag = argv[i];
             if (flag == "--folds") {
                 show_folds = true;
+                continue;
+            }
+            if (flag == "--grid") {
+                show_grid = true;
+                continue;
+            }
+            if (flag == "--tax") {
+                costs.tax.on = true;
                 continue;
             }
             if (i + 1 >= argc) throw std::invalid_argument("missing value for " + flag);
@@ -122,6 +198,11 @@ int main(int argc, char** argv) {
             else if (flag == "--refit") refit = to_count(flag, text);
             else if (flag == "--csv") csv_path = text;
             else if (flag == "--signals") signals_path = text;
+            else if (flag == "--summary") summary_path = text;
+            else if (flag == "--capital") {
+                costs.tax.capital = to_number(flag, text, 1e12);
+                if (costs.tax.capital <= 0) throw std::invalid_argument("--capital must be above 0");
+            }
             else throw std::invalid_argument("unknown option " + flag);
         }
 
@@ -135,8 +216,6 @@ int main(int argc, char** argv) {
         }
         bt::WalkForwardSma walk(train, refit, grid, costs);
 
-        // All strategies are compared over the same bars: by default those after the first
-        // fit window. An earlier start leaves no room to fit, so only fixed rules run.
         constexpr std::size_t kLongestFixedWarmup = 200;
         if (from == 0) from = train;
         const bool with_walk = from >= train;
@@ -159,12 +238,13 @@ int main(int argc, char** argv) {
 
         if (with_walk) {
             runs.push_back({"walk_forward", "walk-forward sma", bt::run_backtest(bars, walk, costs, from)});
-            // Same average time in the market as walk-forward, with no timing at all.
-            // The share is only known after the run, so this is a yardstick, not a strategy.
-            const double share = bt::compute_metrics(runs.back().result).exposure;
-            const std::string mix_name =
-                "fixed mix " + std::to_string(std::lround(100 * share)) + "%";
-            runs.push_back({"fixed_mix", mix_name, bt::run_fixed_mix(bars, share, costs, from)});
+            if (!costs.tax.on) {
+                const double share = bt::compute_metrics(runs.back().result).exposure;
+                const std::string mix_name =
+                    "fixed mix " + std::to_string(std::lround(100 * share)) + "%";
+                runs.push_back({"fixed_mix", mix_name,
+                                bt::run_fixed_mix(bars, share, costs, from)});
+            }
         }
 
         const bt::Metrics base = bt::compute_metrics(runs.front().result, costs.annual_rf);
@@ -184,6 +264,23 @@ int main(int argc, char** argv) {
                         run.name.c_str(), 100 * m.total_return, 100 * m.cagr, 100 * m.volatility,
                         m.sharpe, m.sharpe_error, 100 * m.max_drawdown, 100 * m.exposure,
                         m.trades);
+        }
+
+        std::printf("\n%-18s %7s %7s %10s %6s %6s %9s %5s %7s\n", "risk", "Sortino", "Calmar",
+                    "underwater", "VaR95", "CVaR95", "turnover", "beta", "alpha");
+        for (const Run& run : runs) {
+            const bt::Metrics m = bt::compute_metrics(run.result, costs.annual_rf);
+            const bt::Relative r = bt::compare(run.result, runs.front().result, costs.annual_rf);
+            std::printf("%-18s %7.2f %7.2f %8d d %5.1f%% %5.1f%% %7.1fx/y %5.2f %+6.1f%%\n",
+                        run.name.c_str(), m.sortino, m.calmar, m.longest_drawdown_days,
+                        100 * m.var95, 100 * m.cvar95, m.turnover, r.beta, 100 * r.alpha);
+        }
+        if (costs.tax.on) {
+            std::printf("\ncapital gains tax paid, per rupee started with (%.0f rupees):\n",
+                        costs.tax.capital);
+            for (const Run& run : runs) {
+                std::printf("%-18s %6.2f\n", run.name.c_str(), run.result.tax_paid);
+            }
         }
 
         std::printf("\nSharpe minus buy-and-hold, 95%% interval (block bootstrap):\n");
@@ -206,17 +303,8 @@ int main(int argc, char** argv) {
                         fitted, bt::compute_metrics(runs[3].result, costs.annual_rf).sharpe);
         }
 
-        std::size_t odd_rows = 0;
-        for (const bt::Bar& bar : bars) {
-            if (bar.open > bar.high || bar.open < bar.low || bar.close > bar.high ||
-                bar.close < bar.low) {
-                ++odd_rows;
-            }
-        }
-        if (odd_rows > 0) {
-            std::printf("data warning: %zu rows have an open or close outside high-low\n",
-                        odd_rows);
-        }
+        report_data(bars);
+        if (show_grid) print_grid(bars, grid, costs, from);
 
         if (show_folds && with_walk) {
             std::printf("\nfitted on    fast  slow  in-sample Sharpe\n");
@@ -227,6 +315,7 @@ int main(int argc, char** argv) {
         }
         if (!csv_path.empty()) write_csv(csv_path, runs);
         if (!signals_path.empty()) write_signals(signals_path, bars.back().date, runs);
+        if (!summary_path.empty()) write_summary(summary_path, runs, costs.annual_rf);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "error: %s\n", error.what());
         return 1;

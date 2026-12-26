@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write data/sample.csv: a SYNTHETIC random walk for trying the program. Not market data."""
+"""Write data/sample.csv, a made-up price series. Not market data."""
 import datetime
 import pathlib
 import random

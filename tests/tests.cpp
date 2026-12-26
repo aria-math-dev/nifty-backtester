@@ -23,7 +23,6 @@ void check(bool ok, const char* what) {
 
 bool near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 
-// Returns a fixed list of decisions, one per bar.
 class Scripted : public bt::Strategy {
 public:
     explicit Scripted(std::vector<bool> plan) : plan_(std::move(plan)) {}
@@ -42,7 +41,7 @@ std::vector<bt::Bar> random_bars(std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
         const double open = price * (1 + move(rng) / 4);
         price = open * (1 + move(rng));
-        char date[32];  // 28-day months keep every date real and increasing
+        char date[32];
         std::snprintf(date, sizeof date, "%04d-%02d-%02d", static_cast<int>(2000 + i / 336),
                       static_cast<int>(1 + i / 28 % 12), static_cast<int>(1 + i % 28));
         bars.push_back({date, open, std::fmax(open, price), std::fmin(open, price), price});
@@ -87,7 +86,6 @@ void idle_cash_earns_the_risk_free_rate() {
 void held_units_earn_dividends() {
     const bt::Costs paying{0, 0, 0, 0, 0.013};
     const double one_day = std::pow(1.013, 1 / 365.25);
-    // Bought at bar 1's open (110), so one night is held, into bar 2.
     bt::BuyAndHold hold;
     check(near(bt::run_backtest(kThree, hold, paying).equity.back(), 130 / 110.0 * one_day),
           "units held overnight earn the yield");
@@ -176,6 +174,112 @@ void bootstrap_behaves() {
     check(bt::sharpe_difference(better, a, 252, 20, 200).low > 0, "a clear edge is detected");
 }
 
+void risk_metrics_by_hand() {
+    bt::Result r;
+    r.start_date = "2020-01-01";
+    r.dates = {"2020-07-01", "2021-01-01", "2021-07-01", "2021-12-31"};
+    r.equity = {1.2, 0.9, 1.5, 0.75};
+    r.traded_sum = 4;
+    const bt::Metrics m = bt::compute_metrics(r);
+    const double mean = (0.2 - 0.25 + 2.0 / 3 - 0.5) / 4;
+    const double downside = std::sqrt((0.25 * 0.25 + 0.5 * 0.5) / 4);
+    check(near(m.sortino, mean / downside * std::sqrt(4 / (730 / 365.25))), "Sortino");
+    check(near(m.calmar, m.cagr / 0.5), "Calmar");
+    check(near(m.var95, 0.5) && near(m.cvar95, 0.5), "worst bar is the tail of four");
+    check(m.longest_drawdown_days == 365, "longest time below a high");
+    check(near(m.turnover, 4 / (730 / 365.25)), "turnover per year");
+}
+
+void beta_and_alpha() {
+    bt::Result market, half;
+    market.start_date = half.start_date = "2020-01-01";
+    market.dates = half.dates = {"2020-01-02", "2020-01-03", "2020-01-06"};
+    market.equity = {1.1, 0.99, 1.0395};
+    half.equity = {1.05, 0.9975, 0.9975 * 1.025};
+    check(near(bt::compare(market, market).beta, 1) && near(bt::compare(market, market).alpha, 0),
+          "a benchmark against itself");
+    check(near(bt::compare(half, market).beta, 0.5) && near(bt::compare(half, market).alpha, 0),
+          "half the moves is beta one half, no alpha");
+}
+
+bool same_start(const bt::Result& full, const bt::Result& cut) {
+    if (cut.trades.empty()) return false;
+    for (std::size_t i = 0; i < cut.equity.size(); ++i) {
+        if (full.equity[i] != cut.equity[i]) return false;
+    }
+    return true;
+}
+
+void every_rule_ignores_the_future() {
+    const std::vector<bt::Bar> all = random_bars(500);
+    const std::vector<bt::Bar> part(all.begin(), all.begin() + 350);
+    bt::BuyAndHold h1, h2;
+    check(same_start(bt::run_backtest(all, h1, {}), bt::run_backtest(part, h2, {})),
+          "buy-and-hold ignores the future");
+    bt::SmaCross s1(5, 20), s2(5, 20);
+    check(same_start(bt::run_backtest(all, s1, {}), bt::run_backtest(part, s2, {})),
+          "SMA ignores the future");
+    bt::Momentum m1(10), m2(10);
+    check(same_start(bt::run_backtest(all, m1, {}), bt::run_backtest(part, m2, {})),
+          "momentum ignores the future");
+}
+
+bt::Result round_trip(const std::vector<bt::Bar>& bars, double capital) {
+    bt::Costs costs{0, 0, 0};
+    costs.tax.on = true;
+    costs.tax.capital = capital;
+    Scripted plan({true, false, false});
+    return bt::run_backtest(bars, plan, costs);
+}
+
+void taxes_gains() {
+    const double gain = 120.0 / 110 - 1;
+    const bt::Result quick = round_trip(kThree, 100000);
+    check(near(quick.tax_paid, 0.208 * gain) && near(quick.equity[2], 1 + gain * (1 - 0.208)),
+          "short-term gain is taxed at 20% plus cess");
+
+    std::vector<bt::Bar> slow = kThree;
+    slow[2].date = "2021-06-01";
+    check(round_trip(slow, 100000).tax_paid == 0, "small long-term gain is inside the allowance");
+    check(near(round_trip(slow, 1e7).tax_paid, 0.13 * (gain - 0.0125)),
+          "long-term gain above the allowance is taxed at 12.5% plus cess");
+
+    bt::Costs taxed{0, 0, 0};
+    taxed.tax.on = true;
+    bt::BuyAndHold hold;
+    check(near(bt::run_backtest(kThree, hold, taxed).equity.back(),
+               1 + (130.0 / 110 - 1) * (1 - 0.208)),
+          "an open position is taxed as if sold on the last day");
+
+    const std::vector<bt::Bar> lose_then_win = {
+        {"2020-05-01", 100, 100, 100, 100}, {"2020-05-04", 100, 100, 100, 100},
+        {"2020-05-05", 80, 80, 80, 80},     {"2020-05-06", 80, 80, 80, 80},
+        {"2021-05-03", 90, 90, 90, 90},
+    };
+    bt::Costs free_taxed{0, 0, 0};
+    free_taxed.tax.on = true;
+    Scripted twice({true, false, true, true, false});
+    const bt::Result carried = bt::run_backtest(lose_then_win, twice, free_taxed);
+    check(carried.tax_paid == 0 && near(carried.equity.back(), 0.9),
+          "a loss carried into the next year cancels a smaller gain");
+}
+
+void luck_is_priced() {
+    std::mt19937 rng(11);
+    std::normal_distribution<double> noise(0.0004, 0.01);
+    std::vector<double> x(1000);
+    for (double& v : x) v = noise(rng);
+    const double sharpe = bt::sharpe_ratio(x, 252);
+    check(std::fabs(bt::probabilistic_sharpe(x, 252, sharpe) - 0.5) < 0.02,
+          "even odds of beating its own Sharpe");
+    check(bt::probabilistic_sharpe(x, 252, sharpe + 1) < 0.1, "unlikely to beat a far higher one");
+    const std::vector<double> few = {-0.5, 0.0, 0.5};
+    std::vector<double> many;
+    for (int i = 0; i < 20; ++i) many.insert(many.end(), few.begin(), few.end());
+    check(bt::expected_max_sharpe(many) > bt::expected_max_sharpe(few), "more tries, more luck");
+    check(bt::expected_max_sharpe({1.0, 1.0}) == 0, "identical tries leave no room for luck");
+}
+
 bool rejects(const std::string& text) {
     std::ofstream("test_input.csv") << text;
     try {
@@ -219,6 +323,12 @@ int main() {
     fixed_mix_holds_its_share();
     bootstrap_behaves();
     reads_csv();
+    risk_metrics_by_hand();
+    beta_and_alpha();
+    every_rule_ignores_the_future();
+    taxes_gains();
+    luck_is_priced();
     if (failures == 0) std::puts("all tests passed");
-    return failures == 0 ? 0 : 1;
+    if (failures > 0) return 1;
+    return 0;
 }

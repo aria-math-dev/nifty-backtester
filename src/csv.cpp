@@ -48,14 +48,19 @@ int day_number(const std::string& date) {
 
     const int lengths[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    const int length = lengths[month - 1] + (month == 2 && leap ? 1 : 0);
+    int length = lengths[month - 1];
+    if (month == 2 && leap) length = 29;
     if (day < 1 || day > length) throw std::runtime_error(problem);
 
-    // Howard Hinnant's civil-date algorithm: count years as starting in March.
-    if (month <= 2) --year;
+    // count the year from March so the leap day comes last
+    int months_after_march = month - 3;
+    if (month <= 2) {
+        --year;
+        months_after_march = month + 9;
+    }
     const int era = year / 400;
     const int year_of_era = year - era * 400;
-    const int day_of_year = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+    const int day_of_year = (153 * months_after_march + 2) / 5 + day - 1;
     const int day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     return era * 146097 + day_of_era - 719468;
 }
@@ -91,7 +96,7 @@ std::vector<Bar> load_csv(const std::string& path) {
 
         Bar bar;
         bar.date = value[0].substr(0, 10);
-        day_number(bar.date);  // rejects anything that is not a real date
+        day_number(bar.date);
         bar.open = to_price(value[1], bar.date);
         bar.high = to_price(value[2], bar.date);
         bar.low = to_price(value[3], bar.date);
