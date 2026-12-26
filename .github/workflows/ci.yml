@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y clang-tidy gcovr
+      - run: sudo apt-get update && sudo apt-get install -y clang-tidy gcovr libclang-rt-dev
       # a broken lock file should fail here, not in the daily job
       - run: pip install --require-hashes -r requirements.txt
       - name: Static analysis, as set in .clang-tidy
@@ -46,3 +46,9 @@ jobs:
           ./cov/backtester data/sample.csv --grid --tax --sizing --years --folds --trades cov/trades.csv \
             --csv cov/values.csv --falls cov/falls.csv --signals cov/signals.csv --summary cov/summary.csv
           gcovr --root . --filter src/ --filter include/ --fail-under-line 90 cov/CMakeFiles
+      - name: Throw random files at the price reader
+        run: |
+          clang++ -std=c++17 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
+            -Iinclude tests/fuzz_csv.cpp src/csv.cpp -o fuzz
+          mkdir corpus && head -20 data/sample.csv > corpus/seed.csv
+          ./fuzz -max_total_time=30 -max_len=600 corpus

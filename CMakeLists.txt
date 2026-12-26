@@ -39,6 +39,8 @@ find_program(BT_CLANGXX clang++)
 if(Python3_FOUND)
   add_test(NAME crosscheck COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/crosscheck.py
            ${CMAKE_SOURCE_DIR}/data/sample.csv $<TARGET_FILE:backtester>)
+  add_test(NAME golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_golden.py
+           $<TARGET_FILE:backtester>)
   add_test(NAME merge COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_merge.py)
   add_test(NAME fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_fetch.py)
   if(BT_NODE AND BT_WASM_LD AND BT_CLANGXX)

@@ -77,8 +77,9 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - The daily job stops on a stale, short or implausible download and opens an issue. Jobs that
   install packages cannot write to the repository. Versions are locked in `requirements.txt`
   (rebuild it with `uv pip compile --universal --python-version 3.12 --generate-hashes`).
-- CI builds with gcc and clang, with and without memory checks, runs clang-tidy, and fails if the tests
-  and one full report run less than 90% of the lines.
+- CI builds with gcc and clang, with and without memory checks, runs clang-tidy, throws random files at
+  the price reader, and fails if the tests and one full report run less than 90% of the lines.
+- One test fails if any headline figure for the sample data changes, so none can change unnoticed.
 
 ## Changing it
 
@@ -91,6 +92,8 @@ To add a rule:
 2. Add it to `run_rules` in `src/app.cpp` with a key and a name. The report and the page pick it up.
 3. Add it to `every_rule_ignores_the_future` in `tests/tests.cpp`, so that looking ahead fails a test.
 4. Give it a line colour, `--s5`, in `site/template.html`. Until then it draws in grey.
+5. Run `python3 tests/test_golden.py ./build/backtester --update`. The difference in
+   `tests/expected_summary.csv` should be your new rule and nothing else.
 
 ## Speed
 
@@ -98,13 +101,14 @@ To add a rule:
 
 | Work | First version | Now |
 | --- | ---: | ---: |
-| One rule, per bar | 386 ns | 34 ns |
-| Every rule, walk-forward included | 28 ms | 4 ms |
-| A full report, bootstrap included | 97 ms | 12 ms |
+| One rule, per bar | 386 ns | 10 ns |
+| Every rule, walk-forward included | 28 ms | 3 ms |
+| A full report, bootstrap included | 97 ms | 9 ms |
 
-Date parsing dominated the trading loop, so each bar's date is now turned into a day number once. A full
-report is mostly the bootstrap, which adds up whole blocks from running totals instead of going through
-every day again. A test holds it to the day-by-day version.
+Date parsing dominated the trading loop, so each bar's date is now turned into a day number once. Then a
+power call for one day's interest dominated it, so each gap length is now worked out once. The bootstrap
+adds up whole blocks from running totals instead of going through every day again. Tests hold both
+shortcuts to the long way round.
 
 ## What it does not do
 
