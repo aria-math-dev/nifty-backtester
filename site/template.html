@@ -6,96 +6,98 @@
 <title>NIFTY 50 rules, tested</title>
 <style>
   :root {
-    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
-    --grid: #e7e7e7; --axis: #c2c2c2;
-    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+    --page: #ffffff; --ink: #111111; --muted: #5f5f5f; --grid: #e4e4e4; --rule: #111111;
+    --s1: #d14b12; --s2: #0a7f9e; --s3: #9a6b00; --s4: #a62c7a;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
-      --grid: #303030; --axis: #474747;
-      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+      --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
+      --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink);
-         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 22px; margin: 0; }
-  h2 { font-size: 15px; margin: 28px 0 8px; }
-  p { margin: 4px 0; }
+         font: 16px/1.55 Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: clamp(28px, 4.6vw, 44px); line-height: 1.12; font-weight: 700; margin: 0 0 12px;
+       max-width: 19em; text-wrap: balance; }
+  h2 { font-size: 20px; margin: 44px 0 6px; }
+  p { margin: 6px 0; max-width: 68ch; }
   .muted { color: var(--muted); }
-  #verdict { font-size: 18px; margin-top: 12px; }
-  .note { border: 1px solid var(--axis); border-left: 4px solid var(--s4); border-radius: 4px;
-          padding: 8px 12px; margin-top: 12px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-  .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 10px 12px; }
-  .card b { display: block; font-size: 22px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 28px; }
-  .group { display: flex; flex-wrap: wrap; gap: 4px; }
-  button, select { font: inherit; color: var(--ink); background: var(--surface);
-                   border: 1px solid var(--axis); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-  button[aria-pressed="false"].chip { opacity: .5; }
-  button:disabled { opacity: .4; cursor: default; }
-  .panel { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px;
-           padding: 12px; margin-top: 10px; position: relative; }
+  #verdict { font-size: 19px; }
+  .note { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 6px 0;
+          margin-top: 16px; font-style: italic; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline;
+              margin-top: 28px; padding: 8px 0; border-top: 2px solid var(--rule); }
+  .controls, table, svg text, .tip { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .controls { font-size: 13px; }
+  .group { display: flex; gap: 14px; }
+  button, select { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; }
+  select { background: var(--page); border-bottom: 1px solid var(--grid); }
+  .group button { border-bottom: 2px solid transparent; }
+  .group button[aria-pressed="true"] { border-bottom-color: var(--ink); font-weight: 600; }
+  button:disabled { opacity: .35; cursor: default; }
+  :focus-visible { outline: 2px solid var(--s2); outline-offset: 3px; }
+  #play { margin-left: auto; text-decoration: underline; }
+  .chart { position: relative; }
+  .chart p { font-size: 14px; color: var(--muted); margin: 14px 0 4px; }
   svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; }
   svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   svg text.end { fill: var(--ink); }
-  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--axis);
-         border-radius: 6px; padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none;
+  .tip { position: absolute; pointer-events: none; background: var(--page); border: 1px solid var(--rule);
+         padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none;
          font-variant-numeric: tabular-nums; z-index: 1; }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 500; }
-  footer { margin-top: 32px; font-size: 12px; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th { color: var(--muted); font-weight: 400; border-bottom-color: var(--rule); }
+  td button { text-align: left; }
+  td button[aria-pressed="false"] { color: var(--muted); }
+  td button[aria-pressed="false"] .key { border-top-color: var(--grid); }
+  .key { display: inline-block; width: 18px; vertical-align: middle; margin-right: 8px; border-top: 3px solid; }
+  .key.dashed { border-top-style: dashed; }
+  footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 14px;
+           color: var(--muted); }
   a { color: inherit; }
 </style>
 </head>
 <body>
 <main>
-  <h1>NIFTY 50 rules, tested</h1>
-  <p class="muted" id="subtitle"></p>
+  <h1 id="headline">Do simple timing rules beat holding NIFTY 50?</h1>
   <p id="verdict"></p>
   <noscript><div class="note">The numbers and charts need JavaScript, which this viewer is not running.
   Open the file in Chrome, Edge or Safari.</div></noscript>
   <div class="note" id="note" hidden></div>
 
-  <h2>Next session</h2>
-  <div class="cards" id="signals"></div>
-
   <div class="controls">
-    <div class="group" id="chips" aria-label="Lines shown"></div>
     <div class="group" id="ranges" aria-label="Date range"></div>
-    <label>Costs <select id="costs"></select></label>
-    <button type="button" id="play">&#9654; Replay</button>
+    <label>Trading costs <select id="costs"></select></label>
+    <button type="button" id="play">Replay</button>
   </div>
 
-  <div class="panel">
+  <div class="chart">
     <p id="valueTitle"></p>
     <svg id="value" role="img" aria-label="Value of one lakh over time"></svg>
-    <p style="margin-top:12px">Fall from the previous peak (%)</p>
+    <p>Fall from the previous peak, percent. Drag either chart to zoom, double-click to reset.</p>
     <svg id="draw" role="img" aria-label="Drawdown over time"></svg>
     <div class="tip" id="tip"></div>
   </div>
-  <p class="muted">Drag across a chart to zoom. Double-click to reset.</p>
 
   <h2 id="statsTitle"></h2>
-  <div class="panel scroll"><table id="stats"></table></div>
+  <p class="muted">The thickest line is plain holding, the one to beat. The dashed line holds a fixed share with no
+  timing. Select a name to show or hide its line.</p>
+  <div class="scroll"><table id="stats"></table></div>
 
-  <h2>Forward record</h2>
-  <p class="muted">What each rule said, written down after each close and never edited.</p>
-  <div class="panel scroll"><table id="forward"></table></div>
+  <h2>Written down before the fact</h2>
+  <p class="muted">What each rule said after each close. Entries are never edited.</p>
+  <div class="scroll"><table id="forward"></table></div>
 
   <footer>
-    <p>A test of simple rules, not investment advice. Daily data from Yahoo Finance. Idle cash earns
-    <span id="rf"></span> and the index is given a flat <span id="div"></span> dividend yield, an assumption.
-    The index itself cannot be bought, and taxes are ignored.</p>
+    <p><span id="subtitle"></span> Daily data from Yahoo Finance. Idle cash earns <span id="rf"></span>
+    and the index is given a flat <span id="div"></span> dividend yield, an assumption. The index itself
+    cannot be bought, and taxes are ignored. This is a test of simple rules, not investment advice.</p>
     <p>The code was written by Claude, an AI.
     <a href="https://github.com/aria-math-dev/nifty-backtester">Source</a></p>
   </footer>
@@ -105,7 +107,8 @@
 const DATA = /*DATA*/null;
 // names and order come from the program; rules drawn from the start get the first colours
 const SERIES = [...DATA.rules].sort((p, q) => q.shown - p.shown).map((r, k) =>
-  ({ key: r.key, label: r.name, kind: r.kind, color: `var(--s${k + 1})`, on: r.shown }));
+  ({ key: r.key, label: r.name, kind: r.kind, on: r.shown,
+     color: r.kind === "benchmark" ? "var(--ink)" : `var(--s${k})`, dashed: r.kind === "yardstick" }));
 const $ = id => document.getElementById(id);
 const day = DATA.dates.map(d => Date.parse(d + "T00:00:00Z") / 864e5);
 const last = DATA.dates.length - 1;
@@ -209,7 +212,9 @@ function drawChart(node, height, lines, format, labelEnds, showDates) {
   const upto = view.shown - a + 1;  // axes cover the whole range, lines stop here
   for (const line of lines) {
     const d = line.ys.slice(0, upto).map((v, k) => (k ? "L" : "M") + x(a + k).toFixed(1) + " " + y(v).toFixed(1)).join("");
-    svg("path", { d, fill: "none", stroke: line.color, "stroke-width": 1.75, "stroke-linejoin": "round" }, node);
+    const path = { d, fill: "none", stroke: line.color, "stroke-width": line.width, "stroke-linejoin": "round" };
+    if (line.dashed) path["stroke-dasharray"] = "5 3";
+    svg("path", path, node);
   }
   if (labelEnds && wide) {
     const ends = lines.map(l => ({ l, at: y(l.ys[upto - 1]), v: l.ys[upto - 1] }))
@@ -255,7 +260,7 @@ function hover(chart, event) {
   el("div", { textContent: niceDate(DATA.dates[i]) }, tip);
   for (const s of SERIES.filter(s => s.on)) {
     const row = el("div", {}, tip);
-    el("span", { className: "dot" }, row).style.background = s.color;
+    key(s, row);
     el("span", { textContent: `${s.label}: \u20b9${(all[s.key][i] / all[s.key][view.a]).toFixed(2)} lakh` }, row);
   }
   const panel = tip.parentElement.getBoundingClientRect();
@@ -265,11 +270,16 @@ function hover(chart, event) {
   tip.style.top = (event.clientY - panel.top + 14) + "px";
 }
 
+function key(s, parent) {
+  el("span", { className: s.dashed ? "key dashed" : "key" }, parent).style.borderTopColor = s.color;
+}
+
 function render() {
   const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
-  const values = shown.map(s => ({ color: s.color,
+  const values = shown.map(s => ({ color: s.color, dashed: s.dashed,
+    width: s.kind === "benchmark" ? 2.25 : 1.5,
     ys: all[s.key].slice(a, b + 1).map(v => v / all[s.key][a]) }));
-  const falls = values.map(line => ({ color: line.color, ys: fallsOf(line.ys) }));
+  const falls = values.map(line => ({ ...line, ys: fallsOf(line.ys) }));
   $("valueTitle").textContent = `What \u20b91 lakh put in on ${niceDate(DATA.dates[a])} became (\u20b9 lakh)`;
   geometry = [
     drawChart($("value"), 320, values, t => +t.toFixed(2), true, true),
@@ -294,26 +304,35 @@ function render() {
     });
   }
   // The finding in words, for whatever range and costs are selected.
-  const grown = key => all[key][c] / all[key][a];
+  const grown = id => all[id][b] / all[id][a];
   const best = SERIES.filter(s => s.kind === "rule")
     .reduce((top, s) => grown(s.key) > grown(top.key) ? s : top);
   const held = grown("buy_and_hold"), timed = grown(best.key);
-  $("verdict").textContent = `\u20b91 lakh held in NIFTY became \u20b9${held.toFixed(2)} lakh. ` +
-    `The best timing rule here, ${best.label}, made it \u20b9${timed.toFixed(2)} lakh, ` +
-    `${timed > held ? "ahead of" : "behind"} just holding.`;
+  $("headline").textContent = timed > held
+    ? `${best.label} ended ahead of just holding NIFTY.`
+    : "No timing rule ended ahead of just holding NIFTY.";
+  $("verdict").textContent = `\u20b91 lakh held from ${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[b])} ` +
+    `became \u20b9${held.toFixed(2)} lakh. The best timing rule, ${best.label}, ` +
+    `reached \u20b9${timed.toFixed(2)} lakh.`;
   $("statsTitle").textContent = `${niceDate(DATA.dates[a])} to ${niceDate(DATA.dates[c])}`;
   const table = $("stats");
+  const focused = document.activeElement?.dataset.rule;
   table.replaceChildren();
   const head = el("tr", {}, table);
-  const columns = ["Rule", "Return", "CAGR", "Volatility", "Sharpe", "Sortino", "Calmar", "Max fall"];
+  const columns = ["Rule", "Next session", "Return", "CAGR", "Max fall", "Volatility", "Sharpe", "Sortino", "Calmar"];
   for (const t of columns) el("th", { textContent: t }, head);
   for (const s of SERIES) {
-    const q = metrics(all[s.key], a, c), row = el("tr", {}, table), name = el("td", {}, row);
-    el("span", { className: "dot" }, name).style.background = s.color;
-    name.append(s.label);
+    const q = metrics(all[s.key], a, c), row = el("tr", {}, table);
+    const toggle = el("button", { type: "button" }, el("td", {}, row));
+    key(s, toggle);
+    toggle.append(s.label);
+    toggle.dataset.rule = s.key;
+    toggle.setAttribute("aria-pressed", s.on);
+    toggle.onclick = () => { s.on = !s.on; render(); };
+    if (focused === s.key) toggle.focus();
     const num = v => v === null ? "\u2014" : v.toFixed(2);
-    for (const t of [pct(q.total), pct(q.cagr), pct(q.vol), num(q.sharpe), num(q.sortino), num(q.calmar),
-                     pct(q.maxdd)]) el("td", { textContent: t }, row);
+    for (const t of [nextMove(s), pct(q.total), pct(q.cagr), pct(q.maxdd), pct(q.vol), num(q.sharpe),
+                     num(q.sortino), num(q.calmar)]) el("td", { textContent: t }, row);
   }
   for (const button of $("ranges").children) {
     button.setAttribute("aria-pressed", button.dataset.range === view.range);
@@ -338,7 +357,7 @@ function stop() {
   cancelAnimationFrame(frame);
   frame = 0;
   view.shown = view.b;
-  $("play").textContent = "\u25b6 Replay";
+  $("play").textContent = "Replay";
 }
 function play() {
   if (frame) { stop(); render(); return; }
@@ -351,32 +370,21 @@ function play() {
     render();
   };
   frame = requestAnimationFrame(step);
-  $("play").textContent = "\u25a0 Stop";
+  $("play").textContent = "Stop";
+}
+
+function nextMove(s) {
+  const signal = DATA.signals[s.key] || "";
+  if (signal.startsWith("HOLD ")) return signal.slice(5) + " in";
+  return signal === "IN" ? "In" : "Cash";
 }
 
 function setup() {
-  $("subtitle").textContent = `Data to ${niceDate(DATA.dates[last])}. Updated after each market close.`;
+  $("subtitle").textContent = `Data to ${niceDate(DATA.dates[last])}, updated after each market close.`;
   if (DATA.note) { $("note").hidden = false; $("note").textContent = DATA.note; }
   $("rf").textContent = pct(DATA.rf);
   $("div").textContent = pct(DATA.div);
 
-  for (const s of SERIES) {
-    const signal = DATA.signals[s.key] || "";
-    const card = el("div", { className: "card" }, $("signals"));
-    const name = el("div", {}, card);
-    el("span", { className: "dot" }, name).style.background = s.color;
-    name.append(s.label);
-    const held = signal.startsWith("HOLD ");
-    el("b", { textContent: held ? signal.slice(5) : signal }, card);
-    el("div", { className: "muted",
-      textContent: held ? "kept in NIFTY" : signal === "IN" ? "holds NIFTY" : "stays in cash" }, card);
-
-    const chip = el("button", { type: "button", className: "chip" }, $("chips"));
-    el("span", { className: "dot" }, chip).style.background = s.color;
-    chip.append(s.label);
-    chip.setAttribute("aria-pressed", s.on);
-    chip.onclick = () => { s.on = !s.on; chip.setAttribute("aria-pressed", s.on); render(); };
-  }
   for (const name of ["All", "5Y", "1Y", "Since live"]) {
     const button = el("button", { type: "button", textContent: name }, $("ranges"));
     button.dataset.range = name;
