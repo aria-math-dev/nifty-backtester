@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: pip install yfinance
+      - run: sudo apt-get update && sudo apt-get install -y lld  # wasm-ld, for the page
       - run: python3 scripts/fetch_nifty.py --completed-only
       - run: cmake -S . -B build && cmake --build build -j
       - run: ctest --test-dir build --output-on-failure

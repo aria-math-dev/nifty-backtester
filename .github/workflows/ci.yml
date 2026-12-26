@@ -15,4 +15,5 @@ jobs:
       - run: ./build/backtester data/sample.csv --sizing --years
       - run: python3 scripts/crosscheck.py data/sample.csv
       - run: python3 tests/test_merge.py
+      - run: sudo apt-get update && sudo apt-get install -y lld  # wasm-ld, for the page
       - run: node tests/test_page.mjs build/backtester

@@ -37,8 +37,8 @@ ctest --test-dir build
 python3 -m venv .venv && . .venv/bin/activate
 pip install yfinance matplotlib
 python3 scripts/fetch_nifty.py --end 2026-12-24
-./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv --summary summary.csv
-python3 scripts/plot.py equity.csv summary.csv chart.png
+./build/backtester data/nifty50.csv --rf 0.065 --div-yield 0.013 --folds --csv equity.csv --falls falls.csv --summary summary.csv
+python3 scripts/plot.py equity.csv falls.csv summary.csv chart.png
 ```
 
 Other options:
@@ -68,7 +68,8 @@ python3 scripts/merge_tri.py data/nse/*.csv --out data/nse_merged.csv
 - One trading loop serves every rule: a rule only says what share of the money to hold.
 - A tax bill is paid from cash, then by selling the oldest units.
 - `scripts/crosscheck.py` redoes three rules in Python and must match the C++ on every day.
-- `tests/test_page.mjs` fails if the dashboard's formulas drift from the program's.
+- The figures are written once, in `include/bt/figures.hpp`. The dashboard runs that same file,
+  compiled to WebAssembly, so building the page needs clang and wasm-ld (`apt install clang lld`).
 
 ## What it does not do
 

@@ -5,16 +5,15 @@
 #include <deque>
 #include <stdexcept>
 
+#include "bt/figures.hpp"
 #include "bt/stats.hpp"
 
 namespace bt {
 namespace {
 
-constexpr double kDaysPerYear = 365.25;
-
 double growth(double annual_rate, const std::string& from, const std::string& to) {
     if (annual_rate == 0) return 1.0;
-    return std::pow(1 + annual_rate, (day_number(to) - day_number(from)) / kDaysPerYear);
+    return growth_over(annual_rate, day_number(to) - day_number(from));
 }
 
 int financial_year(const std::string& date) {
@@ -219,26 +218,40 @@ Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Cost
     return result;
 }
 
-std::vector<double> daily_returns(const Result& result) {
-    std::vector<double> returns;
-    returns.reserve(result.equity.size());
-    double previous = 1.0;
-    for (double value : result.equity) {
-        returns.push_back(value / previous - 1.0);
-        previous = value;
+namespace {
+
+// the money and day number at the start and after every bar, as figures.hpp wants them
+struct Series {
+    std::vector<double> value, day, plain, excess;
+};
+
+Series series_of(const Result& result, double annual_rf) {
+    Series series;
+    if (result.equity.empty()) return series;
+    series.value = {1.0};
+    series.day = {static_cast<double>(day_number(result.start_date))};
+    for (std::size_t i = 0; i < result.equity.size(); ++i) {
+        series.value.push_back(result.equity[i]);
+        series.day.push_back(day_number(result.dates[i]));
     }
-    return returns;
+    series.plain.resize(result.equity.size());
+    series.excess.resize(result.equity.size());
+    returns_of(series.value.data(), series.day.data(), static_cast<int>(result.equity.size()),
+               annual_rf, series.plain.data(), series.excess.data());
+    return series;
 }
 
+double zero_if_unknown(double figure) {
+    if (std::isnan(figure)) return 0;
+    return figure;
+}
+
+}  // namespace
+
+std::vector<double> daily_returns(const Result& result) { return series_of(result, 0).plain; }
+
 std::vector<double> excess_returns(const Result& result, double annual_rf) {
-    std::vector<double> returns = daily_returns(result);
-    if (annual_rf == 0) return returns;
-    for (std::size_t i = 0; i < returns.size(); ++i) {
-        std::string before = result.start_date;
-        if (i > 0) before = result.dates[i - 1];
-        returns[i] -= growth(annual_rf, before, result.dates[i]) - 1.0;
-    }
-    return returns;
+    return series_of(result, annual_rf).excess;
 }
 
 Metrics compute_metrics(const Result& result, double annual_rf) {
@@ -247,38 +260,25 @@ Metrics compute_metrics(const Result& result, double annual_rf) {
     const std::size_t n = result.equity.size();
     if (n == 0) return metrics;
 
-    double peak = 1.0;
-    for (double value : result.equity) {
-        peak = std::max(peak, value);
-        metrics.max_drawdown = std::max(metrics.max_drawdown, 1.0 - value / peak);
-    }
-    metrics.total_return = result.equity.back() - 1.0;
+    const Series series = series_of(result, annual_rf);
+    const Figures f = figures(series.value.data(), series.day.data(), series.plain.data(),
+                              series.excess.data(), static_cast<int>(n));
+    metrics.total_return = f.total_return;
+    metrics.max_drawdown = f.max_drawdown;
     metrics.exposure = result.invested_sum / static_cast<double>(n);
 
     const int span = day_number(result.dates.back()) - day_number(result.start_date);
     if (span <= 0 || n < 2) return metrics;
     metrics.years = span / kDaysPerYear;
     metrics.periods_per_year = static_cast<double>(n) / metrics.years;
-    metrics.cagr = std::pow(result.equity.back(), 1.0 / metrics.years) - 1.0;
-    metrics.volatility =
-        standard_deviation(daily_returns(result)) * std::sqrt(metrics.periods_per_year);
-    metrics.sharpe =
-        sharpe_ratio(excess_returns(result, annual_rf), metrics.periods_per_year);
+    metrics.cagr = f.cagr;
+    metrics.volatility = f.volatility;
+    metrics.sharpe = zero_if_unknown(f.sharpe);
+    metrics.sortino = zero_if_unknown(f.sortino);
+    metrics.calmar = zero_if_unknown(f.calmar);
     metrics.sharpe_error = std::sqrt((1 + metrics.sharpe * metrics.sharpe / 2) / metrics.years);
 
-    double mean = 0, downside = 0;
-    for (double x : excess_returns(result, annual_rf)) {
-        mean += x;
-        if (x < 0) downside += x * x;
-    }
-    mean /= static_cast<double>(n);
-    downside = std::sqrt(downside / static_cast<double>(n));
-    if (downside > 1e-12) {
-        metrics.sortino = mean / downside * std::sqrt(metrics.periods_per_year);
-    }
-    if (metrics.max_drawdown > 1e-12) metrics.calmar = metrics.cagr / metrics.max_drawdown;
-
-    std::vector<double> sorted = daily_returns(result);
+    std::vector<double> sorted = series.plain;
     std::sort(sorted.begin(), sorted.end());
     const std::size_t tail = std::max<std::size_t>(1, n * 5 / 100);
     metrics.var95 = -sorted[tail - 1];

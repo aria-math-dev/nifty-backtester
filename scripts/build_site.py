@@ -4,11 +4,13 @@
 Usage: python3 scripts/build_site.py data/nifty50.csv --out out/site
 """
 import argparse
+import base64
 import csv
 import datetime
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -21,6 +23,19 @@ PRESETS = [
     ("heavy", "Four times the default", 40, 40, 20),
 ]
 FIELDS = ["recorded_at", "as_of", "strategy", "signal"]
+ROOM = 20000  # kRoom in site/figures_wasm.cpp
+
+
+def compile_figures(compiler, folder):
+    """Build the program's own arithmetic for the browser, as base64 WebAssembly."""
+    out = folder / "figures.wasm"
+    subprocess.run(
+        [compiler, "--target=wasm32", "-std=c++17", "-O2", "-nostdlib", "-fno-exceptions",
+         "-fno-math-errno", "-mbulk-memory", "-I", str(ROOT / "include"),
+         str(ROOT / "site" / "figures_wasm.cpp"), "-o", str(out),
+         "-Wl,--no-entry", "-Wl,--allow-undefined"],  # pow comes from the browser
+        check=True)
+    return base64.b64encode(out.read_bytes()).decode()
 
 
 def read_rows(path):
@@ -50,6 +65,7 @@ def main() -> None:
     parser.add_argument("--out", type=pathlib.Path, required=True)
     parser.add_argument("--record", type=pathlib.Path, help="forward record to append to")
     parser.add_argument("--note", default="", help="warning shown at the top of the page")
+    parser.add_argument("--clang", default="clang++", help="needs wasm-ld, from the lld package")
     args = parser.parse_args()
 
     # The loader skips rows with no prices, so do the same here.
@@ -57,6 +73,7 @@ def main() -> None:
                    if row["Close"] not in ("", "null")]
     presets, signals, dates, rules = [], [], [], []
     with tempfile.TemporaryDirectory() as temp:
+        figures = compile_figures(args.clang, pathlib.Path(temp))
         for ident, label, buy, sell, slippage in PRESETS:
             equity_path = pathlib.Path(temp) / f"{ident}.csv"
             signal_path = pathlib.Path(temp) / f"{ident}-signals.csv"
@@ -80,6 +97,9 @@ def main() -> None:
                 rules = [{"key": row["strategy"], "name": row["name"], "kind": row["kind"],
                           "shown": row["shown"] == "1"} for row in read_rows(summary_path)]
 
+    if len(dates) > ROOM:
+        sys.exit(f"{len(dates)} days is more than the page has room for ({ROOM})")
+
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     forward = record(args.record, signals, now) if args.record else []
     data = {
@@ -88,6 +108,7 @@ def main() -> None:
         "note": args.note,
         "dates": dates,
         "rules": rules,
+        "figures": figures,
         "presets": presets,
         "signals": {row["strategy"]: row["signal"] for row in signals},
         "forward": forward,

@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "bt/figures.hpp"
 #include "bt/stats.hpp"
 
 namespace bt {
@@ -187,18 +188,38 @@ void print_years(const std::vector<Run>& runs) {
     }
 }
 
-void write_csv(const std::string& path, const std::vector<Run>& runs) {
+// one row per scored day, one column per strategy
+void write_daily(const std::string& path, const std::vector<std::string>& dates,
+                 const std::vector<Run>& runs, const std::vector<std::vector<double>>& columns) {
     std::ofstream file(path);
     file.precision(10);  // the dashboard check compares figures computed from these
     file << "date";
     for (const Run& run : runs) file << ',' << run.key;
     file << '\n';
-    for (std::size_t i = 0; i < runs.front().result.dates.size(); ++i) {
-        file << runs.front().result.dates[i];
-        for (const Run& run : runs) file << ',' << run.result.equity[i];
+    for (std::size_t i = 0; i < dates.size(); ++i) {
+        file << dates[i];
+        for (const std::vector<double>& column : columns) file << ',' << column[i];
         file << '\n';
     }
     if (!file) throw std::runtime_error("cannot write " + path);
+}
+
+std::vector<std::vector<double>> values_of(const std::vector<Run>& runs) {
+    std::vector<std::vector<double>> columns;
+    for (const Run& run : runs) columns.push_back(run.result.equity);
+    return columns;
+}
+
+std::vector<std::vector<double>> falls_of(const std::vector<Run>& runs) {
+    std::vector<std::vector<double>> columns;
+    for (const Run& run : runs) {
+        std::vector<double> value = {1.0};
+        value.insert(value.end(), run.result.equity.begin(), run.result.equity.end());
+        std::vector<double> fall(value.size());
+        largest_fall(value.data(), static_cast<int>(value.size()), fall.data());
+        columns.emplace_back(fall.begin() + 1, fall.end());
+    }
+    return columns;
 }
 
 void write_signals(const std::string& path, const std::string& as_of,
@@ -249,7 +270,9 @@ void print_report(const std::vector<Bar>& bars, const Options& options,
 
 void write_files(const std::vector<Bar>& bars, const Options& options,
                  const std::vector<Run>& runs) {
-    if (!options.csv.empty()) write_csv(options.csv, runs);
+    const std::vector<std::string>& dates = runs.front().result.dates;
+    if (!options.csv.empty()) write_daily(options.csv, dates, runs, values_of(runs));
+    if (!options.falls.empty()) write_daily(options.falls, dates, runs, falls_of(runs));
     if (!options.signals.empty()) write_signals(options.signals, bars.back().date, runs);
     if (!options.summary.empty()) write_summary(options.summary, runs, options.costs.annual_rf);
 }

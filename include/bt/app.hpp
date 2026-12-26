@@ -12,7 +12,7 @@ struct Options {
     Costs costs;
     std::size_t train = 504, refit = 126, from = 0;
     bool folds = false, grid = false, sizing = false, years = false;
-    std::string csv, signals, summary;
+    std::string csv, falls, signals, summary;
 };
 
 const char* usage();

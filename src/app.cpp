@@ -58,6 +58,7 @@ void set_value(Options& options, const std::string& flag, const std::string& tex
     else if (flag == "--train") options.train = to_count(flag, text);
     else if (flag == "--refit") options.refit = to_count(flag, text);
     else if (flag == "--csv") options.csv = text;
+    else if (flag == "--falls") options.falls = text;
     else if (flag == "--signals") options.signals = text;
     else if (flag == "--summary") options.summary = text;
     else if (flag == "--capital") {
@@ -89,6 +90,7 @@ const char* usage() {
            "  --years           return of each strategy by calendar year\n"
            "  --summary FILE    write each strategy's headline numbers to FILE\n"
            "  --csv FILE        write every strategy's daily value to FILE\n"
+           "  --falls FILE      write every strategy's daily fall from its peak to FILE\n"
            "  --signals FILE    write what each strategy does at the next open to FILE\n";
 }
 

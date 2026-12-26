@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "bt/app.hpp"
+#include "bt/figures.hpp"
 #include "bt/stats.hpp"
 
 namespace {
@@ -202,6 +203,13 @@ bool rejects(const std::vector<std::string>& args) {
     return false;
 }
 
+void falls_are_measured_from_the_highest_value_so_far() {
+    const double value[] = {1, 2, 1, 3};
+    double fall[4];
+    check(bt::largest_fall(value, 4, fall) == 0.5, "largest fall");
+    check(fall[0] == 0 && fall[1] == 0 && fall[2] == -0.5 && fall[3] == 0, "fall on each day");
+}
+
 void rules_are_listed_once() {
     const std::vector<bt::Bar> bars = random_bars(600);
     bt::Options options = bt::parse_options({"unused.csv"});
@@ -393,6 +401,7 @@ int main() {
     sizes_by_volatility();
     options_are_checked();
     rules_are_listed_once();
+    falls_are_measured_from_the_highest_value_so_far();
     bootstrap_behaves();
     reads_csv();
     risk_metrics_by_hand();

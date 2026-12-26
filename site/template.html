@@ -132,32 +132,26 @@ function svg(tag, attrs, parent) {
   return node;
 }
 
-// same formulas as src/engine.cpp, checked by tests/test_page.mjs
+// the arithmetic is include/bt/figures.hpp, the same file the program is built from
+const figures = new WebAssembly.Instance(new WebAssembly.Module(
+  Uint8Array.from(atob(DATA.figures), c => c.charCodeAt(0))), { env: { pow: Math.pow } }).exports;
+const shared = (at, length) => new Float64Array(figures.memory.buffer, at, length);
+
 function metrics(v, a, b) {
-  const years = (day[b] - day[a]) / 365.25, n = b - a;
-  let peak = v[a], maxdd = 0;
-  const r = [], x = [];
-  for (let i = a + 1; i <= b; i++) {
-    peak = Math.max(peak, v[i]);
-    maxdd = Math.max(maxdd, 1 - v[i] / peak);
-    const ret = v[i] / v[i - 1] - 1;
-    r.push(ret);
-    x.push(ret - (Math.pow(1 + DATA.rf, (day[i] - day[i - 1]) / 365.25) - 1));
-  }
-  const mean = s => s.reduce((t, y) => t + y, 0) / s.length;
-  const down = Math.sqrt(mean(x.map(y => Math.min(0, y) ** 2)));
-  const sd = s => { const m = mean(s); return Math.sqrt(s.reduce((t, y) => t + (y - m) ** 2, 0) / (s.length - 1)); };
-  const ppy = n / years, long = years >= 1;
-  const cagr = long ? Math.pow(v[b] / v[a], 1 / years) - 1 : null;
-  return {
-    total: v[b] / v[a] - 1,
-    cagr,
-    sortino: long && down > 1e-12 ? mean(x) / down * Math.sqrt(ppy) : null,
-    calmar: long && maxdd > 1e-12 ? cagr / maxdd : null,
-    vol: n > 1 ? sd(r) * Math.sqrt(ppy) : null,
-    sharpe: long && sd(x) > 1e-12 ? mean(x) / sd(x) * Math.sqrt(ppy) : null,
-    maxdd,
-  };
+  shared(figures.values(), b - a + 1).set(v.slice(a, b + 1));
+  shared(figures.days(), b - a + 1).set(day.slice(a, b + 1));
+  const [total, cagr, vol, sharpe, sortino, calmar, maxdd] =
+    Array.from(shared(figures.figures_of(b - a, DATA.rf), 7), x => Number.isNaN(x) ? null : x);
+  // less than a year is too little to turn into a yearly figure
+  const yearly = x => day[b] - day[a] >= 365.25 ? x : null;
+  return { total, vol, maxdd, cagr: yearly(cagr), sharpe: yearly(sharpe),
+           sortino: yearly(sortino), calmar: yearly(calmar) };
+}
+
+// percent below the highest value so far, for the lower chart
+function fallsOf(values) {
+  shared(figures.values(), values.length).set(values);
+  return Array.from(shared(figures.falls_of(values.length), values.length), x => 100 * x);
 }
 
 function ticks(lo, hi, count) {
@@ -275,10 +269,7 @@ function render() {
   const { a, b, shown: c } = view, all = curves(), shown = SERIES.filter(s => s.on);
   const values = shown.map(s => ({ color: s.color,
     ys: all[s.key].slice(a, b + 1).map(v => v / all[s.key][a]) }));
-  const falls = values.map(line => {
-    let peak = 0;
-    return { color: line.color, ys: line.ys.map(v => { peak = Math.max(peak, v); return 100 * (v / peak - 1); }) };
-  });
+  const falls = values.map(line => ({ color: line.color, ys: fallsOf(line.ys) }));
   $("valueTitle").textContent = `What \u20b91 lakh put in on ${niceDate(DATA.dates[a])} became (\u20b9 lakh)`;
   geometry = [
     drawChart($("value"), 320, values, t => +t.toFixed(2), true, true),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chart value and drawdown from backtester output (needs matplotlib).
 
-Usage: python3 scripts/plot.py equity.csv summary.csv chart.png   (from --csv and --summary)
+Usage: python3 scripts/plot.py equity.csv falls.csv summary.csv chart.png\n(the first three come from --csv, --falls and --summary)
 """
 import csv
 import datetime
@@ -16,19 +16,14 @@ COLOURS = ["#257de0", "#f47230", "#00b894"]  # for the rules the program marks a
 INK, MUTED, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
-def drawdown(values):
-    peak, out = 1.0, []
-    for value in values:
-        peak = max(peak, value)
-        out.append(100 * (value / peak - 1))
-    return out
+def read_rows(path):
+    with open(path, newline="") as file:
+        return list(csv.DictReader(file))
 
 
-def main(source: str, summary: str, target: str) -> None:
-    with open(source, newline="") as file:
-        rows = list(csv.DictReader(file))
-    with open(summary, newline="") as file:
-        shown = [row for row in csv.DictReader(file) if row["shown"] == "1"]
+def main(source: str, falls: str, summary: str, target: str) -> None:
+    rows, below = read_rows(source), read_rows(falls)
+    shown = [row for row in read_rows(summary) if row["shown"] == "1"]
     dates = [datetime.date.fromisoformat(row["date"]) for row in rows]
 
     figure, (top, bottom) = plt.subplots(
@@ -38,7 +33,7 @@ def main(source: str, summary: str, target: str) -> None:
         column, label = rule["strategy"], rule["name"]
         values = [float(row[column]) for row in rows]
         top.plot(dates, values, color=colour, linewidth=1.5, label=label)
-        bottom.plot(dates, drawdown(values), color=colour, linewidth=1.0)
+        bottom.plot(dates, [100 * float(row[column]) for row in below], color=colour, linewidth=1.0)
         ends.append((values[-1], colour))
 
     # End labels, nudged apart so that close finishes do not overlap.
@@ -66,6 +61,6 @@ def main(source: str, summary: str, target: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    main(*sys.argv[1:])

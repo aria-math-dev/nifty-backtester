@@ -5,26 +5,19 @@
 #include <random>
 #include <stdexcept>
 
+#include "bt/figures.hpp"
+
 namespace bt {
 
 double standard_deviation(const std::vector<double>& values) {
-    if (values.size() < 2) return 0;
-    const double count = static_cast<double>(values.size());
-    double mean = 0;
-    for (double v : values) mean += v;
-    mean /= count;
-    double squares = 0;
-    for (double v : values) squares += (v - mean) * (v - mean);
-    return std::sqrt(squares / (count - 1));
+    return sample_deviation(values.data(), static_cast<int>(values.size()));
 }
 
 double sharpe_ratio(const std::vector<double>& excess, double periods_per_year) {
-    const double deviation = standard_deviation(excess);
-    if (deviation <= 1e-12) return 0;
-    double mean = 0;
-    for (double v : excess) mean += v;
-    mean /= static_cast<double>(excess.size());
-    return mean / deviation * std::sqrt(periods_per_year);
+    const double sharpe =
+        sharpe_of(excess.data(), static_cast<int>(excess.size()), periods_per_year);
+    if (std::isnan(sharpe)) return 0;
+    return sharpe;
 }
 
 namespace {
