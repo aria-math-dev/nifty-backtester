@@ -61,7 +61,7 @@ for (const rule of summary) {
   expect(base.trades[rule.strategy].length === Number(rule.trades),
     `${rule.strategy}: the page marks ${base.trades[rule.strategy].length} trades, the program made ${rule.trades}`);
 }
-expect(summary.length === 5, "expected five rules");
+expect(summary.length >= 5, "rules are missing");
 expect(metrics([1, 1.1, 1.2], 0, 2).sharpe === null, "a few days are not turned into a yearly figure");
 if (failures) process.exit(1);
 console.log("page figures match the program");

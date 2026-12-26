@@ -30,5 +30,21 @@ add_executable(tests tests/tests.cpp)
 target_link_libraries(tests PRIVATE bt)
 add_test(NAME tests COMMAND tests)
 
+# the Python and Node checks run from ctest too, where the tools for them are installed
+find_package(Python3 COMPONENTS Interpreter)
+find_program(BT_NODE node)
+find_program(BT_WASM_LD wasm-ld)
+find_program(BT_CLANGXX clang++)
+if(Python3_FOUND)
+  add_test(NAME crosscheck COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/crosscheck.py
+           ${CMAKE_SOURCE_DIR}/data/sample.csv $<TARGET_FILE:backtester>)
+  add_test(NAME merge COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_merge.py)
+  add_test(NAME fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_fetch.py)
+  if(BT_NODE AND BT_WASM_LD AND BT_CLANGXX)
+    add_test(NAME page COMMAND ${BT_NODE} ${CMAKE_SOURCE_DIR}/tests/test_page.mjs
+             $<TARGET_FILE:backtester>)
+  endif()
+endif()
+
 add_executable(bench bench/bench.cpp)
 target_link_libraries(bench PRIVATE bt)
