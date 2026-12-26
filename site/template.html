@@ -90,7 +90,7 @@
   timing. Select a name to show or hide its line.</p>
   <div class="scroll"><table id="stats"></table></div>
 
-  <h2>Written down before the fact</h2>
+  <h2>Forward record</h2>
   <p class="muted">What each rule said after each close. Entries are never edited.</p>
   <div class="scroll"><table id="forward"></table></div>
 
@@ -420,7 +420,6 @@ setup();
 render();
 addEventListener("resize", render);
 $("play").onclick = play;
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
 </script>
 </body>
 </html>

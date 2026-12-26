@@ -248,8 +248,6 @@ double zero_if_unknown(double figure) {
 
 }  // namespace
 
-std::vector<double> daily_returns(const Result& result) { return series_of(result, 0).plain; }
-
 std::vector<double> excess_returns(const Result& result, double annual_rf) {
     return series_of(result, annual_rf).excess;
 }

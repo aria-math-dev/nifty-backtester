@@ -49,8 +49,6 @@ struct Result {
 Result run_backtest(const std::vector<Bar>& bars, Strategy& strategy, const Costs& costs,
                     std::size_t trade_from = 0, double band = 0.05);
 
-std::vector<double> daily_returns(const Result& result);
-
 std::vector<double> excess_returns(const Result& result, double annual_rf);
 
 struct Metrics {
