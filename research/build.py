@@ -140,6 +140,9 @@ def build(cache):
 
     trading_days = pd.DatetimeIndex(sorted(panel["date"].unique()))
     issues = [data.check_prices(panel, calendar, actions, jump=0.25), gap_report, check_factors(panel)]
+    stale = panel[panel["bad_open"]]
+    issues.append(pd.DataFrame({"symbol": stale["symbol"], "date": stale["date"],
+                                "kind": "open_replaced_by_close", "value": np.nan}))
     unread = actions[((actions["kind"].isin(["bonus", "split"])) & actions["factor"].isna())
                      | ((actions["kind"] == "dividend") & actions["cash"].isna())
                      | ((actions["kind"] == "rights") & actions["price"].isna())]

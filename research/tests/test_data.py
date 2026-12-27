@@ -93,7 +93,10 @@ class Adjustment(unittest.TestCase):
     def test_demerger_that_opens_at_the_old_price_is_not_read_as_a_crash(self):
         p = prices("A", [637, 110], opens=[637, 573])
         a = data.parse_actions(pd.DataFrame([action("A", "2020-01-02", "Demerger", "DEMERGER")]), {})
-        np.testing.assert_allclose(data.adjust(p, a)["ret"].iloc[1], 0.0, atol=1e-12)
+        out = data.adjust(p, a)
+        np.testing.assert_allclose(out["ret"].iloc[1], 0.0, atol=1e-12)
+        # Nobody could have traded at 573: the open is replaced and flagged.
+        self.assertEqual((out["open"].iloc[1], out["bad_open"].tolist()), (110, [False, True]))
 
     def test_rights_issue_adjusts_by_theoretical_ex_price(self):
         p = prices("A", [200, 190])

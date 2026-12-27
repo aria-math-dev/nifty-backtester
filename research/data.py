@@ -230,7 +230,7 @@ def adjust(prices, actions):
     """Add returns and adjusted prices for one share. Only past events affect any row."""
     p = prices.sort_values("date").reset_index(drop=True).copy()
     close, opening = p["close"].to_numpy(float), p["open"].to_numpy(float)
-    factor, cash = np.ones(len(p)), np.zeros(len(p))
+    factor, cash, bad = np.ones(len(p)), np.zeros(len(p)), np.zeros(len(p), bool)
     mine = actions[actions["symbol"] == p["symbol"].iloc[0]]
     days = p["date"].to_numpy()
     for a in mine.itertuples(index=False):
@@ -248,9 +248,12 @@ def adjust(prices, actions):
         elif a.kind == "demerger":
             # Normally the open already excludes the demerged business. If the price then moves more
             # than 25% that day, the open was still the old price: use the close and give up the day.
-            ex_price = opening[i] if abs(close[i] / opening[i] - 1) <= 0.25 else close[i]
+            bad[i] = abs(close[i] / opening[i] - 1) > 0.25
+            ex_price = close[i] if bad[i] else opening[i]
             if ex_price < before:
                 factor[i] *= before / ex_price
+    p["bad_open"] = bad
+    p.loc[bad, ["open", "high", "low"]] = p.loc[bad, ["close", "close", "close"]].to_numpy()
     previous = np.r_[np.nan, close[:-1]]
     p["factor"], p["dividend"] = factor, cash
     p["price_ret"] = factor * close / previous - 1
