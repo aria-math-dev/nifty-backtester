@@ -70,6 +70,23 @@ class Paper(unittest.TestCase):
         history = pd.read_csv(self.book / "history.csv")
         self.assertEqual(sorted(history["equity"]), [1_000_000, 1_000_000])
 
+    def test_the_same_figures_are_written_for_the_page(self):
+        entry = self.run_after_close(1000)
+        status = json.loads((self.book / "status.json").read_text())
+        day = str(pd.Timestamp(self.days[999]).date())
+        self.assertEqual(status["freshness"], {"share_prices_to": day, "price_index_to": day, "total_return_to": day})
+        self.assertEqual(status["record"], {"signals": 1, "late": 0, "waiting": 1, "signal_date": day,
+                                            "made_at": entry["made_at"]})
+        self.assertEqual([a["value"] for a in status["accounts"]], [1_000_000, 1_000_000])
+        self.assertEqual(sorted(s["symbol"] for s in status["stocks"]), sorted(SYMBOLS))
+        targets = entry["targets"]["models"]
+        for stock in status["stocks"]:
+            self.assertEqual(stock["target_weight"], targets.get(stock["symbol"], 0))
+            self.assertGreater(stock["volatility_63"], 0)
+        self.assertEqual(status["correlation"]["symbols"], sorted(targets))
+        for i, row in enumerate(status["correlation"]["matrix"]):
+            self.assertAlmostEqual(row[i], 1.0)
+
     def test_same_data_adds_nothing(self):
         self.run_after_close(1000)
         self.assertIsNone(self.run_after_close(1000))

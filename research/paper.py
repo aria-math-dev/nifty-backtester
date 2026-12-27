@@ -168,37 +168,82 @@ def remember(folder, books):
     return changed
 
 
-def report(data, frozen, entries, books, drifted, restated):
+def number(value, digits):
+    """Rounded for the status file, where a missing value is null."""
+    return round(float(value), digits) if np.isfinite(value) else None
+
+
+def stock_table(data, entry, targets):
+    """What is known about each member on the signal date, and how the chosen account's holdings move together."""
+    date = pd.Timestamp(entry["signal_date"])
+    returns = data.panel[data.panel["date"] <= date].pivot(index="date", columns="symbol", values="ret")
+    volatility = returns.tail(63).std() * np.sqrt(252)
+    momentum = data.momentum[data.momentum["date"] == date].set_index("symbol")["momentum_12_1"]
+    table = [{"symbol": symbol, "sector": data.sectors.get(symbol, "unknown"), "score": score,
+              "momentum_12_1": number(momentum.get(symbol, np.nan), 4),
+              "volatility_63": number(volatility.get(symbol, np.nan), 4), "target_weight": targets.get(symbol, 0)}
+             for symbol, score in sorted(entry["scores"].items(), key=lambda kv: -kv[1])]
+    names = sorted(targets)
+    matrix = returns[names].tail(252).corr().to_numpy() if names else []
+    return table, {"symbols": names, "matrix": [[number(v, 3) for v in row] for row in matrix]}
+
+
+def status(data, frozen, entries, books, drifted, restated):
+    """Everything the report and the page say."""
     start, end = entries[0]["signal_date"], str(data.panel["date"].max().date())
     index = data.index["index_close"]
-    base = index[index.index <= start].iloc[-1]
-    since = (f"has moved {index.iloc[-1] / base - 1:+.2%} since" if str(index.index[-1].date()) > start
-             else "has no data after that day yet")
+    since = index.iloc[-1] / index[index.index <= start].iloc[-1] - 1
     main = frozen["selected"] if frozen["selected"] in books else frozen["evaluate"][0]
-    lines = [f"# Paper trading, data to {end}", "",
-             "Virtual money only. No broker is connected and no order is sent anywhere.", "",
-             f"Each account started with Rs {CAPITAL:,} on {start}. "
-             f"The NIFTY 50 price index (no dividends) {since}.", "",
-             f"Share prices to {end}. NIFTY 50 price index to {index.index[-1].date()}. "
-             f"Total-return index to {data.tri.index[-1].date()}.", "",
-             "| Account | Value | Last day | Since start | Worst fall |", "|---|---|---|---|---|"]
+    accounts = []
     for book, (equity, _, _) in books.items():
         value = equity["equity"]
-        day = value.iloc[-1] / value.iloc[-2] - 1 if len(value) > 1 else 0.0
-        lines.append(f"| {book} | {value.iloc[-1]:,.0f} | {day:+.2%} | {value.iloc[-1] / CAPITAL - 1:+.2%} "
-                     f"| {(1 - value / value.cummax()).max():.1%} |")
-    held = books[main][2]["holdings"]
-    lines += ["", f"## Held by {main}", ""]
-    lines += [f"- {r.symbol}: {r.shares:g} shares, Rs {r.value:,.0f}" for r in held.itertuples()] or ["- nothing yet"]
-    if entries[-1]["signal_date"] == end:
-        for book, target in entries[-1]["targets"].items():
-            if target is not None:
-                weights = ", ".join(f"{s} {w:.1%}" for s, w in sorted(target.items(), key=lambda kv: -kv[1]))
-                lines += ["", f"## Orders for the next open: {book}", "", "Target weights: " + (weights or "all cash")]
-                limit = frozen["configs"][book]["turnover_limit"]
-                if limit < 1:
-                    lines += ["", f"One rebalance trades at most {2 * limit:.0%} of the account ({limit:.0%} one-way), "
-                                  "so a larger gap closes over several."]
+        accounts.append({"book": book, "value": round(float(value.iloc[-1])),
+                         "last_day": float(value.iloc[-1] / value.iloc[-2] - 1) if len(value) > 1 else 0.0,
+                         "since_start": float(value.iloc[-1] / CAPITAL - 1),
+                         "worst_fall": float((1 - value / value.cummax()).max()),
+                         "turnover_limit": frozen["configs"][book]["turnover_limit"]})
+    target = next(e["targets"][main] for e in reversed(entries) if e["targets"].get(main) is not None)
+    stocks, correlation = stock_table(data, entries[-1], target)
+    orders = {b: t for b, t in entries[-1]["targets"].items() if t is not None and entries[-1]["signal_date"] == end}
+    late, waiting = lateness(entries, pd.DatetimeIndex(sorted(data.panel["date"].unique())))
+    return {
+        "data_to": end, "started": start, "capital": CAPITAL, "selected": main,
+        "index_since_start": float(since) if str(index.index[-1].date()) > start else None,
+        "freshness": {"share_prices_to": end, "price_index_to": str(index.index[-1].date()),
+                      "total_return_to": str(data.tri.index[-1].date())},
+        "accounts": accounts,
+        "holdings": [{"symbol": r.symbol, "shares": float(r.shares), "value": round(float(r.value))}
+                     for r in books[main][2]["holdings"].itertuples()],
+        "orders": orders, "drift": drifted, "restated": len(restated),
+        "record": {"signals": len(entries), "late": int(late), "waiting": int(waiting),
+                   "signal_date": entries[-1]["signal_date"], "made_at": entries[-1]["made_at"]},
+        "stocks": stocks, "correlation": correlation,
+    }
+
+
+def report(now):
+    """The status as a page of text."""
+    since = ("has no data after that day yet" if now["index_since_start"] is None
+             else f"has moved {now['index_since_start']:+.2%} since")
+    fresh, record, drifted = now["freshness"], now["record"], now["drift"]
+    lines = [f"# Paper trading, data to {now['data_to']}", "",
+             "Virtual money only. No broker is connected and no order is sent anywhere.", "",
+             f"Each account started with Rs {now['capital']:,} on {now['started']}. "
+             f"The NIFTY 50 price index (no dividends) {since}.", "",
+             f"Share prices to {fresh['share_prices_to']}. NIFTY 50 price index to {fresh['price_index_to']}. "
+             f"Total-return index to {fresh['total_return_to']}.", "",
+             "| Account | Value | Last day | Since start | Worst fall |", "|---|---|---|---|---|"]
+    lines += [f"| {a['book']} | {a['value']:,} | {a['last_day']:+.2%} | {a['since_start']:+.2%} "
+              f"| {a['worst_fall']:.1%} |" for a in now["accounts"]]
+    lines += ["", f"## Held by {now['selected']}", ""]
+    lines += [f"- {h['symbol']}: {h['shares']:g} shares, Rs {h['value']:,}" for h in now["holdings"]] or ["- nothing yet"]
+    limits = {a["book"]: a["turnover_limit"] for a in now["accounts"]}
+    for book, target in now["orders"].items():
+        weights = ", ".join(f"{s} {w:.1%}" for s, w in sorted(target.items(), key=lambda kv: -kv[1]))
+        lines += ["", f"## Orders for the next open: {book}", "", "Target weights: " + (weights or "all cash")]
+        if limits[book] < 1:
+            lines += ["", f"One rebalance trades at most {2 * limits[book]:.0%} of the account "
+                          f"({limits[book]:.0%} one-way), so a larger gap closes over several."]
     live = "not yet known" if drifted["live_ic"] is None else f"{drifted['live_ic']:.3f}"
     far = [f"{c} ({share:.0%} of days)" for c, share in drifted["market_outside_training"].items() if share > 0.2]
     lines += ["", "## Is anything drifting?", "",
@@ -206,13 +251,12 @@ def report(data, frozen, entries, books, drifted, restated):
               f"- Largest rise in missing inputs: {max(drifted['most_new_gaps'], 0):.1%} ({drifted['gappiest']})",
               f"- Rank correlation of logged scores with what followed: {live} "
               f"({drifted['scored_signals']} signals old enough)"]
-    if len(restated):
-        lines += ["", f"**{len(restated)} recorded values differ from today's replay by more than 0.5%:** "
+    if now["restated"]:
+        lines += ["", f"**{now['restated']} recorded values differ from today's replay by more than 0.5%:** "
                       "past prices were restated at the source."]
-    late, waiting = lateness(entries, pd.DatetimeIndex(sorted(data.panel["date"].unique())))
     lines += ["", "## The record", "",
-              f"Signals logged: {len(entries)}. Written after the next open: {late} (late, so not a forecast). "
-              f"Waiting for the next trading day to check: {waiting}."]
+              f"Signals logged: {record['signals']}. Written after the next open: {record['late']} "
+              f"(late, so not a forecast). Waiting for the next trading day to check: {record['waiting']}."]
     return "\n".join(lines) + "\n"
 
 
@@ -239,7 +283,9 @@ def run(folder=BOOK, now=None):
     for book, (_, trades, _) in books.items():
         trades.to_csv(folder / f"trades_{book}.csv", index=False, date_format="%Y-%m-%d")
     restated = remember(folder, books)
-    (folder / "report.md").write_text(report(data, frozen, entries, books, drift(data, entries), restated))
+    now_is = status(data, frozen, entries, books, drift(data, entries), restated)
+    (folder / "status.json").write_text(json.dumps(now_is, indent=1, allow_nan=False) + "\n")
+    (folder / "report.md").write_text(report(now_is))
     return entry
 
 
