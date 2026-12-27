@@ -28,11 +28,12 @@ Baseline: 7 of 7 CTest tests pass; the published table reproduces to within roun
 - [x] 5. Regimes
 - [x] 6. Portfolio construction
 - [x] 7. C++ multi-share simulator with dated costs and taxes
-- [ ] 8. Fundamentals and sentiment interfaces (awaiting data)
-- [ ] 9. Analytics and benchmarks
-- [ ] 10. Dashboard
-- [ ] 11. Paper trading
-- [ ] 12. CI, coverage, docs, final verification
+- [x] 8. Fundamentals and sentiment: loader and tests only, awaiting data
+- [x] 9. Analytics and benchmarks
+- [x] 10. Dashboard (`scripts/build_research.py`)
+- [x] 11. Paper trading (the daily job runs only once it is on `main`)
+- [ ] 12. CI, coverage, docs, final verification: done locally. CI has not run on GitHub, and the Python
+  code has no coverage measurement or lint.
 
 ## Result on 2018 to 2024 (design years, after charges and capital gains tax)
 
@@ -61,6 +62,14 @@ is 0.027 against 0.028.
 | 12-1 momentum | -6.4% | -0.46 (-1.77 to 0.88) | 17% |
 
 It did not beat the index or cash. Two years is too short to tell these apart: every range spans zero.
+
+The full account, with every variant, is in `docs/RESEARCH.md`.
+
+## Fixed after the held-back run
+
+The per-share comparison model was not validated for 2018 and 2019 (no share had 60 rows in 2016, so the
+score was not-a-number and the first setting won by default). Fixed with a test; only that variant
+and the reality check against equal weight (0.94 to 0.93) moved. No held-back figure changed.
 
 ## Decisions
 
