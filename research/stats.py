@@ -110,7 +110,7 @@ def performance(equity, rate):
 
 def relative(equity, benchmark, rate):
     """Beta, alpha and tracking figures against a benchmark over the same days."""
-    both = pd.concat([equity, benchmark], axis=1, keys=["s", "b"]).dropna().pct_change().dropna()
+    both = pd.concat([equity, benchmark], axis=1, keys=["s", "b"], sort=True).dropna().pct_change().dropna()
     daily = rate.reindex(both.index).fillna(0) / YEAR
     own, market = both["s"] - daily, both["b"] - daily
     variance = market.var()
