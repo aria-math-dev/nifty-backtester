@@ -1,0 +1,61 @@
+{
+ "frozen_on": "2026-12-27",
+ "selection_rule": "highest Sharpe ratio over the repo rate, after costs and capital gains tax, 2018-2024",
+ "selected": "turnover_limit_30",
+ "evaluate": [
+  "primary",
+  "turnover_limit_30",
+  "rule_momentum"
+ ],
+ "configs": {
+  "primary": {
+   "model": "ensemble",
+   "horizon": 20,
+   "scheme": "inverse_vol",
+   "top": 10,
+   "max_weight": 0.15,
+   "max_sector": 0.3,
+   "max_corr": 0.85,
+   "vol_target": null,
+   "drawdown_limit": 0,
+   "turnover_limit": 1.0,
+   "regime": null,
+   "downside_filter": false
+  },
+  "turnover_limit_30": {
+   "model": "ensemble",
+   "horizon": 20,
+   "scheme": "inverse_vol",
+   "top": 10,
+   "max_weight": 0.15,
+   "max_sector": 0.3,
+   "max_corr": 0.85,
+   "vol_target": null,
+   "drawdown_limit": 0,
+   "turnover_limit": 0.3,
+   "regime": null,
+   "downside_filter": false
+  },
+  "rule_momentum": {
+   "model": "momentum_12_1",
+   "horizon": 20,
+   "scheme": "inverse_vol",
+   "top": 10,
+   "max_weight": 0.15,
+   "max_sector": 0.3,
+   "max_corr": 0.85,
+   "vol_target": null,
+   "drawdown_limit": 0,
+   "turnover_limit": 1.0,
+   "regime": null,
+   "downside_filter": false
+  }
+ },
+ "design_sharpe": {
+  "primary": 0.3369,
+  "turnover_limit_30": 0.416,
+  "rule_momentum": 0.4054
+ },
+ "data_and_code_version": "43b499f1396e-31d8f2e86c",
+ "note": "2025 onwards is run once with exactly this. Those years are market history that people have seen, so it is a held-back test and not an untouched one. The forward paper record is the untouched one."
+}
