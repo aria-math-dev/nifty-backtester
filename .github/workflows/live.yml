@@ -2,6 +2,10 @@ name: daily update and dashboard
 on:
   schedule:
     - cron: "17 12 * * 1-5"  # 17:47 IST on weekdays, after the close
+  workflow_run:  # so the research page shows the day's paper signal
+    workflows: [paper trading record]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       accept_new_history:
@@ -9,7 +13,8 @@ on:
         type: boolean
   push:
     branches: [main]
-    paths: [".github/workflows/live.yml", "requirements.txt", "site/**", "scripts/**", "src/**", "include/**"]
+    paths: [".github/workflows/live.yml", "requirements.txt", "site/**", "scripts/**", "src/**", "include/**",
+            "research/reports/**", "research/paper/**"]
 permissions:
   contents: read
 concurrency:
@@ -45,6 +50,19 @@ jobs:
           fi
           python3 scripts/build_site.py data/nifty50.csv --out out/site --record publish/forward.csv
           echo "sha256=$(sha256sum out/site/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Add the research page, with the newest paper record
+        shell: bash
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}"
+          record=research/paper
+          rc=0; git ls-remote --exit-code --heads "$url" paper >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git clone -q --depth 1 --branch paper "$url" kept
+            record=kept/paper
+          elif [ "$rc" != 2 ]; then
+            exit "$rc"
+          fi
+          python3 scripts/build_research.py --paper "$record" --out out/site/research.html
       - name: Stop if the past has changed since the last publish
         if: ${{ !inputs.accept_new_history }}
         shell: bash

@@ -87,6 +87,11 @@ class Paper(unittest.TestCase):
         for i, row in enumerate(status["correlation"]["matrix"]):
             self.assertAlmostEqual(row[i], 1.0)
 
+    def test_the_years_model_search_is_logged_with_the_record(self):
+        self.run_after_close(1000)
+        logged = [json.loads(line) for line in (self.book / "experiments.jsonl").read_text().splitlines()]
+        self.assertEqual({trial["fold"] for trial in logged}, {str(pd.Timestamp(self.days[999]).year)})
+
     def test_same_data_adds_nothing(self):
         self.run_after_close(1000)
         self.assertIsNone(self.run_after_close(1000))

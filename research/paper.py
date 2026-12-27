@@ -1,6 +1,6 @@
 """Paper trading. Virtual money: there is no broker here and no order leaves this program.
 
-    python -m research.build --latest   # after the market closes
+    python -m research.get_data --latest   # after the market closes
     python -m research.paper            # log today's signal, replay the accounts, write the report
 
 The log is the record. Each line holds the scores and target weights made from data up to one day,
@@ -45,8 +45,7 @@ def year_settings(data, folder, year):
     if str(year) not in known:
         out = train.CACHE / "predictions"
         out.mkdir(parents=True, exist_ok=True)
-        train.REPORTS.mkdir(parents=True, exist_ok=True)
-        train.run_year(data.rows, year, HORIZON, data.version, out, train.REPORTS / "experiments.jsonl")
+        train.run_year(data.rows, year, HORIZON, data.version, out, folder / "experiments.jsonl")
         facts = json.loads((out / f"h{HORIZON}_{year}.json").read_text())["models"]
         ran = {m: facts[m] for m in models.RANKERS if not facts[m].get("failed")}
         useful = {m: f["params"] for m, f in ran.items() if np.mean(f["inner_ic"]) > 0}
