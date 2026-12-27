@@ -1,7 +1,7 @@
 // Builds the dashboard and checks that the figures it works out in the browser are the
 // program's. Needs clang and wasm-ld.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,8 @@ execFileSync("python3", [join(root, "scripts/build_site.py"), data, "--binary", 
   "--out", temp], { stdio: ["ignore", "ignore", "inherit"] });
 const page = readFileSync(join(temp, "index.html"), "utf8");
 const DATA = JSON.parse(page.match(/^const DATA = (.*);$/m)[1]);
+const picture = page.match(/<meta property="og:image" content="https:\/\/[^"]*\/([^"/]+)">/)?.[1];
+const pictureBuilt = Boolean(picture) && existsSync(join(temp, picture));
 execFileSync(binary, [data, "--rf", String(DATA.rf), "--div-yield", String(DATA.div),
   "--csv", join(temp, "equity.csv"), "--summary", join(temp, "summary.csv")], { stdio: "ignore" });
 const equity = table(join(temp, "equity.csv")), summary = table(join(temp, "summary.csv"));
@@ -110,6 +112,23 @@ const nextSession = new Function("DATA", "last", ["inWords", "nextSession"]
   .join("\n") + "\nreturn nextSession;")(DATA, last);
 expect(nextSession("buy_and_hold", last) === "In" && nextSession("buy_and_hold", last - 1) === "\u2014",
   "a table that ends in the past shows today's signal");
+expect(pictureBuilt, "a shared link has no preview picture in the built site");
+// if the page cannot be drawn it has to say so, rather than sit half empty
+const startup = page.match(/<script id="startup">([\s\S]*?)<\/script>/)?.[1] ?? "";
+const on = {}, note = { hidden: true, textContent: "" }, root_ = { className: "" };
+new Function("document", "addEventListener", startup)({ documentElement: root_, getElementById: () => note },
+  (type, run) => { on[type] = run; });
+expect(root_.className === "wait", "the page does not hold back its empty parts while loading");
+on.error?.();
+expect(root_.className === "failed" && !note.hidden && note.textContent.includes("could not be drawn"),
+  "a page that cannot be drawn does not say so");
+root_.className = ""; note.hidden = true;  // as after a successful draw
+on.error?.();
+expect(root_.className === "" && note.hidden, "a later error hides a page that was drawn");
+expect(/^render\(\);\ndocument\.documentElement\.className = "";/m.test(page), "a drawn page is never shown");
+const legend = { textContent: "", replaceChildren() { this.textContent = ""; } };
+new Function("$", `${page.match(/^let namesFor[\s\S]*?^}$/m)[0]}\nreturn listNames;`)(() => legend)([]);
+expect(legend.textContent.includes("hidden"), "with every line hidden, nothing says why the chart is empty");
 expect(summary.length >= 5, "rules are missing");
 expect(metrics([1, 1.1, 1.2], 0, 2).sharpe === null, "a few days are not turned into a yearly figure");
 if (failures) process.exit(1);

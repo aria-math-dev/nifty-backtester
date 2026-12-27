@@ -9,6 +9,7 @@ import csv
 import datetime
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -123,6 +124,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     page = args.out / "index.html"
     page.write_text(template.replace("/*DATA*/null", payload, 1))
+    shutil.copy(ROOT / "site" / "preview.png", args.out)  # the picture a shared link shows
     print(f"wrote {page} ({page.stat().st_size // 1024} KB), data to {dates[-1]}")
 
 
