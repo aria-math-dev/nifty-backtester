@@ -191,6 +191,12 @@ public:
             }
         }
         result_.value_if_sold = value_if_sold();
+        for (std::size_t s = 0; s < held_.size(); ++s) {
+            const Holding& h = held_[s];
+            if (h.shares > 0) {
+                result_.positions.push_back({market_.symbols[s], h.shares, h.last_close, h.shares * h.last_close});
+            }
+        }
         return result_;
     }
 
@@ -503,6 +509,11 @@ void write_portfolio(const PortfolioResult& result, const std::string& folder) {
     for (const Fill& f : result.fills) {
         trades << f.date << ',' << f.symbol << ',' << (f.is_buy ? "buy" : "sell") << ',' << f.shares << ','
                << f.price << ',' << f.value << ',' << f.charges << '\n';
+    }
+    std::ofstream holdings = open("holdings.csv");
+    holdings << "symbol,shares,price,value\n";
+    for (const Position& p : result.positions) {
+        holdings << p.symbol << ',' << p.shares << ',' << p.price << ',' << p.value << '\n';
     }
     std::ofstream summary = open("summary.csv");
     summary << "name,value\n"

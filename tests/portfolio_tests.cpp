@@ -282,6 +282,16 @@ void files_load_and_results_are_written() {
     }
 }
 
+void reports_what_is_still_held() {
+    const auto r = bt::run_portfolio(market({{100, 110, 120}, {50, 50, 50}}, {kDates.begin(), kDates.begin() + 3}),
+                                     {{"2020-01-01", {{"A", 0.5}}}}, {}, small());
+    check(r.positions.size() == 1 && r.positions[0].symbol == "A", "only what is held");
+    check(!r.positions.empty() && r.positions[0].shares == 500 && r.positions[0].price == 120 &&
+              near(r.positions[0].value, 60000),
+          "shares at the last close");
+    check(near(r.days.back().equity, r.days.back().cash + 60000), "cash plus holdings is the equity");
+}
+
 }  // namespace
 
 int main() {
@@ -298,6 +308,7 @@ int main() {
     turnover_and_drawdown_limits();
     shares_that_stop_trading_are_cashed_out();
     selling_up_at_the_end_costs_something();
+    reports_what_is_still_held();
     files_load_and_results_are_written();
     if (failures) {
         std::printf("%d checks failed\n", failures);

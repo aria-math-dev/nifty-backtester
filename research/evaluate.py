@@ -81,6 +81,7 @@ def simulate(prices, targets, start, end, *, drawdown=0.0, turnover=1.0, capital
         equity = pd.read_csv(Path(folder, "equity.csv"), parse_dates=["date"]).set_index("date")
         trades = pd.read_csv(Path(folder, "trades.csv"), parse_dates=["date"])
         summary = dict(pd.read_csv(Path(folder, "summary.csv")).itertuples(index=False))
+        summary["holdings"] = pd.read_csv(Path(folder, "holdings.csv"))
     return equity, trades, summary
 
 

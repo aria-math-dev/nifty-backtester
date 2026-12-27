@@ -63,6 +63,11 @@ struct PortfolioDay {
     double equity = 0, cash = 0, invested = 0;  // invested: share of equity held in shares
 };
 
+struct Position {
+    std::string symbol;
+    double shares = 0, price = 0, value = 0;  // price is the last close
+};
+
 struct PortfolioResult {
     std::vector<PortfolioDay> days;
     std::vector<Fill> fills;
@@ -70,12 +75,13 @@ struct PortfolioResult {
     double tax_paid = 0, dividends = 0, traded = 0;
     double value_if_sold = 0;  // final equity after selling everything and paying what is due
     int blocked = 0;           // orders cut by a limit, a halt or a locked price
+    std::vector<Position> positions;  // held after the last day
 };
 
 PortfolioResult run_portfolio(const Market& market, const Targets& targets, const Schedule& schedule,
                               const PortfolioConfig& config);
 
-// writes equity.csv, trades.csv and summary.csv into an existing folder
+// writes equity.csv, trades.csv, holdings.csv and summary.csv into an existing folder
 void write_portfolio(const PortfolioResult& result, const std::string& folder);
 
 int run_portfolio_cli(const std::vector<std::string>& args);
