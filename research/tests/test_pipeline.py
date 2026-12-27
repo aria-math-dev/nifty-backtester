@@ -99,6 +99,13 @@ class Pipeline(unittest.TestCase):
         chance = np.array([0.7, 0.9, 0.1, 0.3])  # ranks right both days, but the second model runs lower
         self.assertEqual(evaluate.daily_auc(dates, truth, chance).mean(), 1.0)
 
+    def test_cash_is_the_yardstick_so_it_has_no_sharpe_of_its_own(self):
+        dates = self.data.index.index[self.data.index.index.year == 2018]
+        rate = pd.Series(np.where(dates < dates[120], 0.065, 0.055), index=dates)  # a rate cut
+        with mock.patch.object(self.data, "rate", rate):
+            row = evaluate.describe(self.data, (1 + rate.shift(1).fillna(0) / 252).cumprod(), cash=True)
+        self.assertEqual((row["sharpe"], row["sharpe_low"], row["sharpe_high"]), (0.0, 0.0, 0.0))
+
     def test_stale_predictions_are_refused(self):
         with mock.patch.object(self.data, "version", "other"), self.assertRaises(SystemExit):
             evaluate.predictions(self.data, 20, [2018])

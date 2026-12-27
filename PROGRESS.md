@@ -49,6 +49,19 @@ Full table: `research/reports/design.json`. No strategy beat the NIFTY 50 total 
 The models add nothing measurable over one momentum rule: the daily rank correlation on unseen years
 is 0.027 against 0.028.
 
+## Held-back years, 2025-01-01 to 2026-12-14 (run once, after `research/config/frozen.json` was committed)
+
+| | Return in total | Sharpe (95% range) | Worst fall |
+|---|---|---|---|
+| NIFTY 50 total return | 11.7% | 0.09 (-1.40 to 1.59) | 15% |
+| Equal weight of the members | 15.5% | 0.22 (-1.17 to 1.62) | 12% |
+| Cash at the repo rate | 11.2% | 0.00 | 0% |
+| Chosen: model ensemble, turnover capped | 9.8% | 0.02 (-1.38 to 1.41) | 15% |
+| Declared primary: model ensemble | 6.7% | -0.05 (-1.40 to 1.15) | 14% |
+| 12-1 momentum | -6.4% | -0.46 (-1.77 to 0.88) | 17% |
+
+It did not beat the index or cash. Two years is too short to tell these apart: every range spans zero.
+
 ## Decisions
 
 - Membership starts in 2015 (official press releases). Prices from 2013 are warm-up only.

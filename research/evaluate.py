@@ -93,13 +93,15 @@ def value_if_sold(equity, capital):
     return final - taxed * rule["ltcg_rate"] * (1 + rule["cess"])
 
 
-def describe(data, equity, summary=None, capital=CAPITAL):
+def describe(data, equity, summary=None, capital=CAPITAL, cash=False):
     """One row of the comparison table."""
     out = stats.performance(equity, data.rate)
     out.update(stats.relative(equity, data.tri, data.rate))
     years = (equity.index[-1] - equity.index[0]).days / 365.25
     excess = equity.pct_change().dropna() - data.rate.reindex(equity.index[1:]).fillna(0) / stats.YEAR
     out["sharpe_low"], out["sharpe_high"] = stats.bootstrap_ci(excess, stats.sharpe)
+    if cash:  # the yardstick itself; rate-cut days would otherwise print as skill
+        out.update(sharpe=0.0, sharpe_low=0.0, sharpe_high=0.0, sortino=0.0)
     if summary is not None:
         costs = sum(v for k, v in summary.items() if k.startswith("cost_"))
         out.update(turnover=summary["traded"] / 2 / equity.mean() / years, costs=costs, tax=summary["tax_paid"],
@@ -337,7 +339,7 @@ def run(period, data=None):
     years_held = (dates[-1] - dates[0]).days / 365.25
     for name, equity in reference.items():
         results[name] = describe(data, equity, equal_summary if name == "equal_weight_members" else None,
-                                 design["capital"])
+                                 design["capital"], cash=name == "cash_repo")
         if name in sold:  # the original engine's own closing sale, at its own tax rates
             results[name]["cagr_if_sold"] = sold[name] ** (1 / years_held) - 1
         elif name in INDEX_LEVELS:
