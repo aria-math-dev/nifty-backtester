@@ -20,4 +20,7 @@ struct Bar {
 
 std::vector<Bar> load_csv(const std::string& path);
 
+// one line of a CSV file cut at the commas
+std::vector<std::string> split_fields(std::string line);
+
 }  // namespace bt
