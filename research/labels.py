@@ -23,7 +23,7 @@ def one_share(g, stopped, horizons):
         known = (exit_at < n) | stopped
         exit_at = np.minimum(exit_at, n - 1)
         out[f"fwd_{h}"] = np.where(known, close[exit_at] / entry - 1, np.nan)
-        out[f"end_{h}"] = np.where(known, dates[exit_at], np.datetime64("NaT"))
+        out[f"end_{h}"] = np.where(known, dates[exit_at], np.datetime64("NaT", "ns"))
     h = max(horizons)
     # Lowest close over the holding period, against the entry price.
     ahead = pd.Series(close[::-1]).rolling(h, min_periods=1).min().to_numpy()[::-1]
