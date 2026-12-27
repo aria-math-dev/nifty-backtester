@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from research import dataset, features, labels, models, splits
+from research import dataset, features, labels, models, splits, train
 from research.tests.synthetic import market
 
 
@@ -63,6 +63,25 @@ class Training(unittest.TestCase):
         result, records = self.run_one("ridge", rows=broken, trials=1)
         self.assertIsNone(result)
         self.assertTrue(records and all(r["status"] == "failed" and r["error"] for r in records))
+
+
+class PerShare(unittest.TestCase):
+    def test_setting_is_chosen_on_the_years_that_have_enough_history(self):
+        # For the 2018 fold, the 2016 check has only 2015 to learn from: under 60 rows a share.
+        rows = learnable()
+        fold = splits.walk_forward(rows, years=[2018], horizon=20)[0]
+
+        def refuse(name):
+            raise AssertionError(f"the log holds {name}, which is not valid JSON")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp, "experiments.jsonl")
+            scores, inner = train.per_stock(rows, fold, 20, log, "v")
+            records = [json.loads(line, parse_constant=refuse) for line in log.read_text().splitlines()]
+        self.assertTrue(np.isfinite(inner))
+        self.assertTrue(np.isfinite(scores).all())
+        self.assertEqual(max(r["mean_ic"] for r in records), round(inner, 5))
+        self.assertIn(None, records[0]["inner_ic"])  # the year that could not be checked says so
 
 
 if __name__ == "__main__":

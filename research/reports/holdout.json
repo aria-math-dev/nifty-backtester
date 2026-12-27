@@ -143,7 +143,7 @@
    "cvar95": -0.0002083333333333659,
    "worst_day": -0.0002083333333333659,
    "win_rate": 1.0,
-   "profit_factor": Infinity,
+   "profit_factor": null,
    "beta": 4.921723547037976e-06,
    "alpha": 2.587575360711958e-05,
    "tracking_error": 0.13532390111716733,

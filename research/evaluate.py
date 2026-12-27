@@ -291,7 +291,7 @@ def facts_summary(data, years, horizon):
     for year in years:
         facts = json.loads((CACHE / "predictions" / f"h{horizon}_{year}.json").read_text())
         for name, fit in facts["models"].items():
-            if fit.get("failed"):
+            if fit.get("failed") or not fit["inner_ic"]:
                 continue
             validation.setdefault(name, {})[year] = float(np.mean(fit["inner_ic"]))
             params.setdefault(name, {})[year] = fit.get("params")
@@ -302,6 +302,18 @@ def facts_summary(data, years, horizon):
 
 
 # ------------------------------------------------------------------ the two runs
+
+def to_json(report):
+    """JSON any program can read: a figure that does not exist is null, never NaN or Infinity."""
+    def finite(value):
+        if isinstance(value, dict):
+            return {key: finite(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [finite(item) for item in value]
+        if isinstance(value, (float, np.floating)) and not np.isfinite(value):
+            return None
+        return value
+    return json.dumps(finite(report), indent=1, default=float, allow_nan=False) + "\n"
 
 def run(period, data=None):
     data = data or Data()
@@ -399,7 +411,7 @@ def run(period, data=None):
     out = {"period": period, "from": start, "to": str(dates[-1].date()), "version": data.version,
            "selected": selected, "strategies": results, "stress": stress, "luck": luck,
            "models": skill, "fitting": fitting}
-    (REPORTS / f"{period}.json").write_text(json.dumps(out, indent=1, default=float) + "\n")
+    (REPORTS / f"{period}.json").write_text(to_json(out))
     pd.DataFrame(curves).to_csv(SIM / f"{period}_curves.csv", date_format="%Y-%m-%d")
     return out
 

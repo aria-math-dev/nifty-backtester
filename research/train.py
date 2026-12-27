@@ -66,13 +66,16 @@ def per_stock(rows, fold, horizon, log_path, version):
         for train, valid in fold.inner:
             guess = predict(alpha, train, valid)
             seen = np.isfinite(guess)
-            ics.append(models.mean_ic(rows, valid[seen], guess[seen], horizon))
-        scores[alpha] = float(np.mean(ics))
+            # an early year can leave every share too short of history to be checked
+            ics.append(models.mean_ic(rows, valid[seen], guess[seen], horizon) if seen.any() else np.nan)
+        checked = [v for v in ics if np.isfinite(v)]
+        scores[alpha] = float(np.mean(checked)) if checked else np.nan
         with Path(log_path).open("a") as out:
             out.write(json.dumps({"fold": fold.name, "horizon": horizon, "model": "per_stock_ridge",
                                   "version": version, "params": {"alpha": alpha}, "status": "ok",
-                                  "inner_ic": [round(v, 5) for v in ics], "mean_ic": round(scores[alpha], 5)}) + "\n")
-    best = max(scores, key=scores.get)
+                                  "inner_ic": [round(v, 5) if np.isfinite(v) else None for v in ics],
+                                  "mean_ic": round(scores[alpha], 5) if checked else None}) + "\n")
+    best = max(scores, key=lambda a: scores[a] if np.isfinite(scores[a]) else -np.inf)
     return predict(best, fold.train, fold.test), scores[best]
 
 
@@ -100,7 +103,7 @@ def run_year(rows, year, horizon, version, out_dir, log_path, families=None):
         log.info("%s h=%d %s inner %.4f", year, horizon, name, np.mean(result["inner_ic"]))
     guess, inner = per_stock(rows, fold, horizon, log_path, version)
     out["per_stock"] = guess
-    facts["models"]["per_stock"] = {"inner_ic": [inner]}
+    facts["models"]["per_stock"] = {"inner_ic": [inner] if np.isfinite(inner) else []}
     out.to_parquet(target, index=False)
     facts_file.write_text(json.dumps(facts, indent=1))
 

@@ -106,6 +106,14 @@ class Pipeline(unittest.TestCase):
             row = evaluate.describe(self.data, (1 + rate.shift(1).fillna(0) / 252).cumprod(), cash=True)
         self.assertEqual((row["sharpe"], row["sharpe_low"], row["sharpe_high"]), (0.0, 0.0, 0.0))
 
+    def test_reports_are_json_any_program_can_read(self):
+        text = evaluate.to_json({"a": [np.inf, np.float32("nan"), np.float64(1.5), 2], "b": {2018: float("nan")}})
+
+        def refuse(name):
+            raise AssertionError(name)
+
+        self.assertEqual(json.loads(text, parse_constant=refuse), {"a": [None, None, 1.5, 2], "b": {"2018": None}})
+
     def test_stale_predictions_are_refused(self):
         with mock.patch.object(self.data, "version", "other"), self.assertRaises(SystemExit):
             evaluate.predictions(self.data, 20, [2018])

@@ -37,7 +37,7 @@ def period(name, series):
     fitting = {}
     for horizon, facts in report["fitting"].items():
         fitting[horizon] = {
-            "validation_ic": {m: statistics.mean(v for v in years.values() if math.isfinite(v))
+            "validation_ic": {m: statistics.mean(v for v in years.values() if v is not None and math.isfinite(v))
                               for m, years in facts["validation_ic"].items() if m in RANKERS},
             "training_ic": facts.get("training_ic"),
             "importance": {m: sorted(columns.items(), key=lambda kv: -kv[1])[:12]
