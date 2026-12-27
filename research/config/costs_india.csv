@@ -1,0 +1,27 @@
+from,name,value,source
+2000-01-01,brokerage_bps,0,assumption: discount broker with free delivery trades
+2000-01-01,brokerage_cap,20,assumption: per order cap if brokerage is raised
+2000-01-01,stt_buy_bps,10,https://upstox.com/help-center/t-248666 (0.1% on delivery buy and sell)
+2000-01-01,stt_sell_bps,10,https://upstox.com/help-center/t-248666
+2000-01-01,exchange_bps,0.325,https://nsearchives.nseindia.com/web/sites/default/files/inline-files/PR%20NSE%20rolls%20back%20increase%20in%20transaction%20charges.pdf
+2021-01-01,exchange_bps,0.345,same press release: 6% increase from January 2021
+2023-04-01,exchange_bps,0.335,https://nsearchives.nseindia.com/content/circulars/FA73061.pdf (0.00325% plus 0.0001% IPFT)
+2024-04-01,exchange_bps,0.332,https://zerodha.com/marketintel/bulletin/373933 (0.00322% plus IPFT)
+2024-10-01,exchange_bps,0.307,https://zerodha.com/marketintel/bulletin/391488 (0.00297% plus IPFT)
+2000-01-01,sebi_bps,0.01,https://nseindia.com/invest/first-time-investor-sebi-turnover-fees-stt-other-levies (today's rate used for all years)
+2000-01-01,stamp_buy_bps,1.5,same NSE page: uniform from July 2020; earlier state-wise duty is approximated by it
+2000-01-01,gst_rate,0.18,GST from July 2017 (before the first simulated year)
+2000-01-01,dp_charge,13.5,assumption: typical depository charge per share sold per day
+2000-01-01,spread_bps,5,assumption: half spread for large caps
+2000-01-01,impact_coef,1.0,assumption: square-root impact times daily volatility
+2000-01-01,participation,0.05,assumption: at most 5% of the 20-day average volume
+2000-01-01,stcg_rate,0.15,https://pib.gov.in/PressReleasePage.aspx?PRID=2036604 (rate before July 2024)
+2024-07-23,stcg_rate,0.20,https://pib.gov.in/PressReleasePage.aspx?PRID=2036604
+2000-01-01,ltcg_rate,0,Finance Act 2018: exempt before April 2018 (not re-checked online)
+2018-04-01,ltcg_rate,0.10,Finance Act 2018 (not re-checked online)
+2024-07-23,ltcg_rate,0.125,https://pib.gov.in/PressReleasePage.aspx?PRID=2036604
+2018-04-01,ltcg_exempt,100000,https://pib.gov.in/PressReleasePage.aspx?PRID=2036604 (one lakh before)
+2024-04-01,ltcg_exempt,125000,https://pib.gov.in/PressReleasePage.aspx?PRID=2036604 (from FY 2024-25)
+2000-01-01,cess,0.03,education cess (not re-checked online)
+2018-04-01,cess,0.04,health and education cess from FY 2018-19 (not re-checked online)
+2020-04-01,dividend_tax_rate,0.312,assumption: dividends taxed at the top slab since April 2020
