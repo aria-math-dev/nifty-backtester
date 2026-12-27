@@ -23,16 +23,31 @@ Baseline: 7 of 7 CTest tests pass; the published table reproduces to within roun
 - [x] 0. Audit, reproduce baseline
 - [x] 1. Data: constituents, point-in-time membership, corporate actions, TRI, repo rate, quality report
 - [x] 2. Features, leakage tests
-- [ ] 3. Labels and models
-- [ ] 4. Purged nested walk-forward, experiment registry, overfitting statistics
-- [ ] 5. Regimes
-- [ ] 6. Portfolio construction
-- [ ] 7. C++ multi-share simulator with dated costs and taxes
+- [x] 3. Labels and models
+- [x] 4. Purged nested walk-forward, experiment registry, overfitting statistics
+- [x] 5. Regimes
+- [x] 6. Portfolio construction
+- [x] 7. C++ multi-share simulator with dated costs and taxes
 - [ ] 8. Fundamentals and sentiment interfaces (awaiting data)
 - [ ] 9. Analytics and benchmarks
 - [ ] 10. Dashboard
 - [ ] 11. Paper trading
 - [ ] 12. CI, coverage, docs, final verification
+
+## Result on 2018 to 2024 (design years, after charges and capital gains tax)
+
+Full table: `research/reports/design.json`. No strategy beat the NIFTY 50 total return index.
+
+| | Return a year | Sharpe | Worst fall |
+|---|---|---|---|
+| NIFTY 50 total return (no costs or tax) | 13.8% | 0.53 | 38% |
+| Equal weight of the members | 12.9% | 0.50 | 40% |
+| Chosen: model ensemble, turnover capped | 11.8% | 0.42 | 38% |
+| 12-1 momentum, no machine learning | 12.0% | 0.41 | 36% |
+| Declared primary: model ensemble | 10.4% | 0.34 | 45% |
+
+The models add nothing measurable over one momentum rule: the daily rank correlation on unseen years
+is 0.027 against 0.028.
 
 ## Decisions
 
