@@ -19,12 +19,13 @@
   :root {
     --page: #ffffff; --ink: #111111; --muted: #5f5f5f; --grid: #e4e4e4; --rule: #111111;
     --s1: #d14b12; --s2: #0a7f9e; --s3: #9a6b00; --s4: #a62c7a;
-    color-scheme: light dark;
+    color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) {
+  @media screen {  /* black on screens; paper keeps the light colours */
     :root {
-      --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
+      --page: #000000; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
       --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
+      color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }

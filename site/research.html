@@ -12,17 +12,12 @@
     --s1: #d14b12; --s2: #0a7f9e; --s3: #9a6b00; --s4: #a62c7a;
     color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) {
+  @media screen {  /* black on screens unless the reader picks light; paper keeps the light colours */
     :root:not([data-theme="light"]) {
-      --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
+      --page: #000000; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
       --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
       color-scheme: dark;
     }
-  }
-  :root[data-theme="dark"] {
-    --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
-    --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
-    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink);
@@ -711,7 +706,7 @@ for (const button of document.querySelectorAll("[data-csv]")) {
   });
 }
 
-const dark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+const dark = () => root.dataset.theme !== "light";
 function themeButton() {
   $("theme").textContent = dark() ? "Light" : "Dark";
   $("theme").setAttribute("aria-label", `Switch to ${dark() ? "light" : "dark"} colours`);
