@@ -66,9 +66,7 @@ def paper(folder):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=pathlib.Path, required=True)
-    current = ROOT / "research" / "paper-xgboost"
-    default = current if (current / "status.json").exists() else ROOT / "research" / "paper"
-    parser.add_argument("--paper", type=pathlib.Path, default=default)
+    parser.add_argument("--paper", type=pathlib.Path, default=ROOT / "research" / "paper")
     args = parser.parse_args()
     series = read(REPORTS / "page.json")
     data = {"periods": {name: period(name, series[name]) for name in ("design", "holdout")},

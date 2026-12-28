@@ -109,8 +109,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    current = ROOT / "paper-xgboost"
-    parser.add_argument("--folder", type=Path, default=current if (current / "status.json").exists() else ROOT / "paper")
+    parser.add_argument("--folder", type=Path, default=ROOT / "paper")
     parser.add_argument("--db", type=Path)
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8765)

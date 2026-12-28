@@ -115,11 +115,24 @@ class Paper(unittest.TestCase):
         status = json.loads((self.book / "status.json").read_text())
         self.assertAlmostEqual(status["tri_since_start"], self.bench.tri.iloc[1000] / self.bench.tri.iloc[999] - 1)
 
-    def test_default_uses_only_xgboost_and_refuses_to_mix_histories(self):
+    def test_default_continues_the_ensemble_record(self):
+        self.assertEqual(paper.DEFAULT_MODEL, "ensemble")
+        self.assertEqual(paper.record_folder(paper.DEFAULT_MODEL), paper.BOOK)
+        self.run_after_close(1000)
+        self.have(1001)
+        now = pd.Timestamp(self.days[1000]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16)
+        with mock.patch.object(paper, "BOOK", self.book):
+            entry = paper.run(now=now)
+        self.assertEqual(entry["predictor"], "ensemble")
+        self.assertEqual(entry["seq"], 1)
+        self.assertEqual(json.loads((self.book / "status.json").read_text())["predictor"], "ensemble")
+        self.assertFalse(pd.read_csv(self.book / "trades_models.csv").empty)
+
+    def test_explicit_xgboost_uses_only_xgboost_and_refuses_to_mix_histories(self):
         now = pd.Timestamp(self.days[999]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16)
-        self.assertEqual(paper.record_folder(paper.DEFAULT_MODEL).name, "paper-xgboost")
+        self.assertEqual(paper.record_folder("xgboost").name, "paper-xgboost")
         with mock.patch.object(train, "run_year", side_effect=AssertionError("full ensemble training")):
-            entry = paper.run(self.book, now=now)
+            entry = paper.run(self.book, model="xgboost", now=now)
         self.assertEqual(entry["predictor"], "xgboost")
         self.assertEqual(json.loads((self.book / "status.json").read_text())["predictor"], "xgboost")
         params = json.loads((self.book / "models.json").read_text())[str(now.year)]["params"]
@@ -144,7 +157,8 @@ class Paper(unittest.TestCase):
         self.assertEqual(before, (self.book / "log.jsonl").read_bytes())
         self.have(1001)
         with mock.patch.object(models, "fit_fold", side_effect=AssertionError("unexpected retuning")):
-            paper.run(self.book, now=pd.Timestamp(self.days[1000]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16))
+            next_close = pd.Timestamp(self.days[1000]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16)
+            paper.run(self.book, model="xgboost", now=next_close)
         self.assertFalse(pd.read_csv(self.book / "trades_models.csv").empty)
 
     def test_single_model_failure_does_not_fall_back_to_ensemble(self):
