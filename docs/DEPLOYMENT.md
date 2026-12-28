@@ -32,6 +32,11 @@ python -m research.paper --model ensemble --folder out/ensemble-copy
 python scripts/build_research.py --paper out/ensemble-copy --out out/research.html
 ```
 
+The same job also keeps an XGBoost record in `paper-xgboost/` on the paper branch. The ensemble
+record is the official forward test and the XGBoost one is a comparison. That was declared on
+28 December 2026, before either record had an outcome. A failed XGBoost run does not stop the
+ensemble record.
+
 ## Local monitor
 
 The monitor uses Python's standard library, SQLite and the system timezone database.

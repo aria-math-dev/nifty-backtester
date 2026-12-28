@@ -13,6 +13,8 @@ jobs:
   record:  # runs downloaded packages, so its token can only read
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    outputs:
+      challenger: ${{ steps.challenger.outcome }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
         with:
@@ -32,6 +34,7 @@ jobs:
             git clone -q --depth 1 --branch paper "$url" kept
             test -s kept/paper/log.jsonl
             cp -r kept/paper work-record
+            if [ -d kept/paper-xgboost ]; then cp -r kept/paper-xgboost work-xgboost; fi
           elif [ "$rc" = 2 ]; then
             cp -r research/paper work-record
           else
@@ -43,6 +46,16 @@ jobs:
         with:
           name: paper
           path: work-record
+          if-no-files-found: error
+      # A second record, for comparison only. If it fails, the official one above is still saved.
+      - id: challenger
+        continue-on-error: true
+        run: python -m research.paper --model xgboost --folder work-xgboost
+      - if: steps.challenger.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: paper-xgboost
+          path: work-xgboost
           if-no-files-found: error
 
   publish:  # holds the write token and installs nothing
@@ -56,7 +69,12 @@ jobs:
         with:
           name: paper
           path: record
-      - name: Add the new signal to the paper branch
+      - if: needs.record.outputs.challenger == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: paper-xgboost
+          path: record-xgboost
+      - name: Add the new signals to the paper branch
         shell: bash
         env:
           TOKEN: ${{ github.token }}
@@ -71,22 +89,26 @@ jobs:
           else
             exit "$rc"
           fi
-          # Only new lines may be added: the old log has to be the start of the new one.
-          if [ -f publish/paper/log.jsonl ]; then
-            head -c "$(stat -c %s publish/paper/log.jsonl)" record/log.jsonl | cmp - publish/paper/log.jsonl
-          fi
-          mkdir -p publish/paper
-          cp record/* publish/paper/
-          cd publish
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add paper
-          git diff --cached --quiet || git commit -qm "Ensemble paper record"
-          git push -q origin paper
+          git -C publish config user.name "github-actions[bot]"
+          git -C publish config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          add() {  # add <new files> <folder on the branch> <commit message>
+            # Only new lines may be added: the old log has to be the start of the new one.
+            if [ -f "publish/$2/log.jsonl" ]; then
+              head -c "$(stat -c %s "publish/$2/log.jsonl")" "$1/log.jsonl" | cmp - "publish/$2/log.jsonl"
+            fi
+            mkdir -p "publish/$2"
+            cp "$1"/* "publish/$2/"
+            git -C publish add "$2"
+            git -C publish diff --cached --quiet || git -C publish commit -qm "$3"
+            git -C publish push -q origin paper
+          }
+          # The official record is pushed first, so nothing in the second one can hold it back.
+          add record paper "Ensemble paper record"
+          if [ -d record-xgboost ]; then add record-xgboost paper-xgboost "XGBoost comparison record"; fi
 
   alert:  # one open issue is enough to say the record has stopped
     needs: [record, publish]
-    if: failure()
+    if: always() && (failure() || needs.record.outputs.challenger == 'failure')
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -100,4 +122,4 @@ jobs:
           title="Paper record failed"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq length)
           [ "$open" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
-            --body "Opened automatically by the paper-trading job. The record was not changed. Log: $RUN"
+            --body "Opened automatically by the paper-trading job. Check the log to see which record was not updated: $RUN"

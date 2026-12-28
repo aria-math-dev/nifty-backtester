@@ -14,7 +14,7 @@ with subsequent development, testing and documentation.
 ## Forward predictions
 
 The live paper predictor is the **ensemble**. It ranks current members over a 20-session horizon.
-The momentum comparison runs alongside it. See the [run instructions](docs/DEPLOYMENT.md#ensemble-paper-run).
+The momentum comparison runs alongside it. A separate XGBoost record is kept for comparison only. See the [run instructions](docs/DEPLOYMENT.md#ensemble-paper-run).
 
 ## Index timing results
 
