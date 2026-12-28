@@ -111,7 +111,7 @@ class Monitor(unittest.TestCase):
             monitor.refresh(self.folder, self.db)
         entry = json.loads(original.splitlines()[0])
         entry["seq"] = 999
-        log.write_text(json.dumps(entry) + "\n" + "\n".join(original.splitlines()[1:]) + "\n")
+        log.write_text("\n".join([json.dumps(entry), *original.splitlines()[1:]]) + "\n")
         with self.assertRaisesRegex(ValueError, "broken paper log"):
             monitor.refresh(self.folder, self.db)
         log.write_text(original)
