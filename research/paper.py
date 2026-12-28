@@ -6,7 +6,7 @@
 The log is the record. Each line holds the scores and target weights made from data up to one day,
 when it was written, and the hash of the line before, so a later edit shows. Each account is replayed
 from the log through the backtest's simulator, which fills at the next day's open. A signal written
-after that open was not a forecast and is counted apart. Which day the market next opened is read
+at or after that open stays in the log but cannot trade or contribute to ranking skill. Which day the market next opened is read
 from the data once it arrives, so holidays need no calendar.
 """
 import argparse
@@ -80,10 +80,11 @@ def new_entry(data, folder, frozen, entries, lines, now):
     today = pd.DataFrame({"date": date, "symbol": scores.index, "ensemble": scores.to_numpy()})
     today = today.merge(data.momentum, on=["date", "symbol"], how="left")
     days = pd.DatetimeIndex(sorted(data.panel["date"].unique()))
+    eligible = timely(entries, days)
     targets = {}
     for book in frozen["evaluate"]:
         config = frozen["configs"][book]
-        last = next((e["signal_date"] for e in reversed(entries) if e["targets"].get(book) is not None), None)
+        last = next((e["signal_date"] for e in reversed(eligible) if e["targets"].get(book) is not None), None)
         if last is not None and ((days > last) & (days <= date)).sum() < config["horizon"]:
             targets[book] = None  # not a rebalance day
             continue
@@ -92,6 +93,8 @@ def new_entry(data, folder, frozen, entries, lines, now):
                                    exposure=exposure)
         targets[book] = {s: int(w * 1e6) / 1e6  # cut, not rounded: rounding can push the total past 100%
                          for s, w in zip(chosen["symbol"], chosen["weight"]) if s != "CASH"}
+    # A slow annual refit can cross the next open. Timestamp the completed decision.
+    now = now or dt.datetime.now(dt.timezone.utc)
     return {"seq": len(entries), "made_at": now.isoformat(timespec="seconds"), "signal_date": str(date.date()),
             "data_version": data.version, "trained_on": trained_on,
             "frozen_sha256": digest(train.FROZEN.read_bytes()),
@@ -99,26 +102,40 @@ def new_entry(data, folder, frozen, entries, lines, now):
             "prev": digest(lines[-1]) if lines else ""}
 
 
+def timing(entry, days):
+    """Compare the recorded instant with the next observed session, including holidays."""
+    date = pd.Timestamp(entry["signal_date"])
+    pos = days.searchsorted(date)
+    if pos == len(days) or days[pos] != date:
+        raise ValueError(f"missing market session for recorded signal {date.date()}")
+    made = pd.Timestamp(entry["made_at"])
+    if made.tzinfo is None or pd.isna(made):
+        raise ValueError("record time must include a timezone")
+    if pos + 1 == len(days):
+        return "waiting"
+    opening = days[pos + 1].tz_localize("Asia/Kolkata") + pd.Timedelta(hours=9, minutes=15)
+    return "late" if made >= opening else "on_time"
+
+
+def timely(entries, days):
+    # Pending orders have no subsequent prices yet, so cannot fill in this replay.
+    return [entry for entry in entries if timing(entry, days) != "late"]
+
+
 def lateness(entries, days):
-    """How many signals were written after the next open, and how many cannot be checked yet."""
-    late = waiting = 0
-    for entry in entries:
-        after = days[days > entry["signal_date"]]
-        if len(after) == 0:
-            waiting += 1
-        else:
-            late += pd.Timestamp(entry["made_at"]) >= pd.Timestamp(f"{after[0].date()} 09:15+05:30")
-    return late, waiting
+    states = [timing(entry, days) for entry in entries]
+    return states.count("late"), states.count("waiting")
 
 
 def replay(data, frozen, entries):
     """Each account from the first signal to the latest day, rebuilt from the log alone."""
     prices = data.prices_file()
     start, end = entries[0]["signal_date"], str(data.panel["date"].max().date())
+    eligible = timely(entries, pd.DatetimeIndex(sorted(data.panel["date"].unique())))
     books = {}
     for book in frozen["evaluate"]:
         config, rows = frozen["configs"][book], []
-        for entry in entries:
+        for entry in eligible:
             target = entry["targets"].get(book)
             if target is not None:
                 rows += [(entry["signal_date"], s, w) for s, w in target.items()] or [(entry["signal_date"], "CASH", 0)]
@@ -143,12 +160,17 @@ def drift(data, entries):
     gaps = recent[features.SHARE].isna().mean() - learned[features.SHARE].isna().mean()
     later = rows.set_index(["date", "symbol"])[f"fwd_{HORIZON}"]
     ics = []
+    days = pd.DatetimeIndex(sorted(data.panel["date"].unique()))
     for entry in entries:
+        if timing(entry, days) != "on_time":
+            continue
         said = pd.Series(entry["scores"])
         keys = pd.MultiIndex.from_product([[pd.Timestamp(entry["signal_date"])], said.index])
         happened = later.reindex(keys).to_numpy()
         if np.isfinite(happened).sum() >= 5:
-            ics.append(stats.daily_ic(np.zeros(len(said)), said.to_numpy(), happened).iloc[0])
+            ic = stats.daily_ic(np.zeros(len(said)), said.to_numpy(), happened)
+            if len(ic) and np.isfinite(ic.iloc[0]):
+                ics.append(ic.iloc[0])
     return {"market_outside_training": outside, "most_new_gaps": float(gaps.max()), "gappiest": gaps.idxmax(),
             "scored_signals": len(ics), "live_ic": float(np.mean(ics)) if ics else None}
 
@@ -191,7 +213,11 @@ def status(data, frozen, entries, books, drifted, restated):
     """Everything the report and the page say."""
     start, end = entries[0]["signal_date"], str(data.panel["date"].max().date())
     index = data.index["index_close"]
-    since = index.iloc[-1] / index[index.index <= start].iloc[-1] - 1
+    def matched_return(series):
+        # Never compare accounts with a different start or a later benchmark close.
+        if start == end or start not in series.index or end not in series.index:
+            return None
+        return float(series.loc[end] / series.loc[start] - 1)
     main = frozen["selected"] if frozen["selected"] in books else frozen["evaluate"][0]
     accounts = []
     for book, (equity, _, _) in books.items():
@@ -201,19 +227,21 @@ def status(data, frozen, entries, books, drifted, restated):
                          "since_start": float(value.iloc[-1] / CAPITAL - 1),
                          "worst_fall": float((1 - value / value.cummax()).max()),
                          "turnover_limit": frozen["configs"][book]["turnover_limit"]})
-    target = next(e["targets"][main] for e in reversed(entries) if e["targets"].get(main) is not None)
+    days = pd.DatetimeIndex(sorted(data.panel["date"].unique()))
+    eligible = timely(entries, days)
+    target = next((e["targets"][main] for e in reversed(eligible) if e["targets"].get(main) is not None), {})
     stocks, correlation = stock_table(data, entries[-1], target)
     orders = {b: t for b, t in entries[-1]["targets"].items() if t is not None and entries[-1]["signal_date"] == end}
-    late, waiting = lateness(entries, pd.DatetimeIndex(sorted(data.panel["date"].unique())))
+    late, waiting = lateness(entries, days)
     return {
         "data_to": end, "started": start, "capital": CAPITAL, "selected": main,
-        "index_since_start": float(since) if str(index.index[-1].date()) > start else None,
+        "index_since_start": matched_return(index), "tri_since_start": matched_return(data.tri),
         "freshness": {"share_prices_to": end, "price_index_to": str(index.index[-1].date()),
                       "total_return_to": str(data.tri.index[-1].date())},
         "accounts": accounts,
         "holdings": [{"symbol": r.symbol, "shares": float(r.shares), "value": round(float(r.value))}
                      for r in books[main][2]["holdings"].itertuples()],
-        "orders": orders, "drift": drifted, "restated": len(restated),
+        "excludes_late": True, "orders": orders, "drift": drifted, "restated": len(restated),
         "record": {"signals": len(entries), "late": int(late), "waiting": int(waiting),
                    "signal_date": entries[-1]["signal_date"], "made_at": entries[-1]["made_at"]},
         "stocks": stocks, "correlation": correlation,
@@ -222,13 +250,16 @@ def status(data, frozen, entries, books, drifted, restated):
 
 def report(now):
     """The status as a page of text."""
-    since = ("has no data after that day yet" if now["index_since_start"] is None
+    since = ("has no matching start and end observations yet" if now["index_since_start"] is None
              else f"has moved {now['index_since_start']:+.2%} since")
+    tri = now.get("tri_since_start")
+    tri_text = "awaiting matching dates" if tri is None else f"{tri:+.2%}"
     fresh, record, drifted = now["freshness"], now["record"], now["drift"]
     lines = [f"# Paper trading, data to {now['data_to']}", "",
              "Virtual money only. No broker is connected and no order is sent anywhere.", "",
              f"Each account started with Rs {now['capital']:,} on {now['started']}. "
              f"The NIFTY 50 price index (no dividends) {since}.", "",
+             f"NIFTY 50 total return over the same period is {tri_text}.", "",
              f"Share prices to {fresh['share_prices_to']}. NIFTY 50 price index to {fresh['price_index_to']}. "
              f"Total-return index to {fresh['total_return_to']}.", "",
              "| Account | Value | Last day | Since start | Worst fall |", "|---|---|---|---|---|"]
@@ -255,7 +286,7 @@ def report(now):
                       "past prices were restated at the source."]
     lines += ["", "## The record", "",
               f"Signals logged: {record['signals']}. Written after the next open: {record['late']} "
-              f"(late, so not a forecast). Waiting for the next trading day to check: {record['waiting']}."]
+              f"(excluded from fills and scoring, including signals exactly at the open). Waiting for the next trading day to check: {record['waiting']}."]
     return "\n".join(lines) + "\n"
 
 
@@ -270,13 +301,18 @@ def run(folder=BOOK, now=None):
     if bad is not None:
         raise SystemExit(f"{log_path}: line {bad + 1} does not follow from the one before; the record was edited")
     entries = [json.loads(line) for line in lines]
-    if entries and entries[0]["frozen_sha256"] != digest(train.FROZEN.read_bytes()):
+    frozen_hash = digest(train.FROZEN.read_bytes())
+    if any(e["frozen_sha256"] != frozen_hash for e in entries):
         raise SystemExit("the frozen strategy changed since this record began; start a new record")
     data = evaluate.Data(evaluate.CACHE)
-    entry = new_entry(data, folder, frozen, entries, lines, now or dt.datetime.now(dt.timezone.utc))
+    if data.rows.empty or data.rows["date"].max() != data.panel["date"].max():
+        raise SystemExit("latest prices and model inputs differ; paper record unchanged")
+    if entries and data.rows["date"].max() < pd.Timestamp(entries[-1]["signal_date"]):
+        raise SystemExit("market data ends before the last signal; paper record unchanged")
+    entry = new_entry(data, folder, frozen, entries, lines, now)
     if entry:
         with log_path.open("a") as out:
-            out.write(json.dumps(entry) + "\n")
+            out.write(json.dumps(entry, allow_nan=False) + "\n")
         entries.append(entry)
     books = replay(data, frozen, entries)
     for book, (_, trades, _) in books.items():

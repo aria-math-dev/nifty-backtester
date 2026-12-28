@@ -137,6 +137,21 @@ class Paper(unittest.TestCase):
         self.run_after_close(1001)  # the data now shows when the market next opened
         self.assertIn("after the next open: 1", (self.book / "report.md").read_text())
 
+        # Excluding a late first order must also leave the next rebalance eligible.
+        for book in ("models", "momentum"):
+            self.assertTrue(pd.read_csv(self.book / f"trades_{book}.csv").empty)
+            self.assertTrue(self.entries()[-1]["targets"][book])
+        self.run_after_close(1002)
+        trades = pd.read_csv(self.book / "trades_models.csv")
+        self.assertEqual(set(trades["date"]), {str(pd.Timestamp(self.days[1001]).date())})
+
+    def test_older_data_cannot_roll_the_record_back(self):
+        self.run_after_close(1001)
+        before = (self.book / "status.json").read_bytes()
+        with self.assertRaisesRegex(SystemExit, "before the last signal"):
+            self.run_after_close(1000)
+        self.assertEqual((self.book / "status.json").read_bytes(), before)
+
     def test_refitting_gives_the_scores_the_search_produced(self):
         self.run_after_close(1000)
         data = evaluate.Data(self.cache)
@@ -147,6 +162,21 @@ class Paper(unittest.TestCase):
         scores, _ = paper.score(data, year, params, date)
         expected = stored[stored["date"] == date].set_index("symbol")["ensemble"]
         pd.testing.assert_series_equal(scores.sort_index(), expected.sort_index(), check_names=False)
+
+
+class SignalTiming(unittest.TestCase):
+    def test_next_observed_open_in_utc(self):
+        days = pd.DatetimeIndex(["2025-01-03", "2025-01-07"])
+        entry = {"signal_date": "2025-01-03", "made_at": "2025-01-07T03:44:59Z"}
+        self.assertEqual(paper.timing(entry, days[:1]), "waiting")
+        self.assertEqual(paper.timing(entry, days), "on_time")
+        entry["made_at"] = "2025-01-07T03:45:00Z"
+        self.assertEqual(paper.timing(entry, days), "late")
+        self.assertEqual(paper.timely([entry], days), [])
+        with self.assertRaisesRegex(ValueError, "missing market"):
+            paper.timing(entry, days[1:])
+        with self.assertRaisesRegex(ValueError, "timezone"):
+            paper.timing({**entry, "made_at": "2025-01-03T16:00"}, days)
 
 
 if __name__ == "__main__":

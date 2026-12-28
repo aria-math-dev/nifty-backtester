@@ -591,6 +591,12 @@ function forward() {
     `Signals: ${r.signals}; written after the next open: ${r.late}; waiting to be checked: ${r.waiting}. ` +
     `Share prices to ${niceDate(f.share_prices_to)}, price index to ${niceDate(f.price_index_to)}, ` +
     `total return index to ${niceDate(f.total_return_to)}.`;
+  if (p.excludes_late) {
+    $("paperIntro").textContent += " Signals at or after the next open are excluded from fills and scoring.";
+    $("paperIntro").textContent += p.tri_since_start == null
+      ? " NIFTY 50 TRI comparison awaits matching start and end dates."
+      : " NIFTY 50 TRI over these dates: " + pct(p.tri_since_start, 2) + ".";
+  }
   table($("accounts"), ["Account", "Value", "Last day", "Since start", "Max fall"], p.accounts.map(a => ({
     className: a.book === p.selected ? "chosen" : "",
     cells: [name(a.book), rupees(a.value), pct(a.last_day, 2), pct(a.since_start, 2), pct(a.worst_fall)] })));
@@ -629,7 +635,7 @@ function forward() {
     : "Market readings are within what the models learned from." }, drift);
   el("li", { textContent: `Largest rise in missing inputs: ${pct(Math.max(d.most_new_gaps, 0))} (${d.gappiest.replaceAll("_", " ")}). ` +
     "Inputs measured against the total return index are missing on days its source has not published." }, drift);
-  el("li", { textContent: d.live_ic === null ? "Live ranking skill: not yet known; no signal is 20 trading days old."
+  el("li", { textContent: d.live_ic === null ? "Live ranking skill: not yet known; no eligible signal has a usable outcome yet."
     : `Live ranking skill: ${num(d.live_ic, 3)} over ${d.scored_signals} signals.` }, drift);
   if (p.restated) el("li", { textContent: `${p.restated} recorded values changed because past prices were restated at the source.` }, drift);
 }
