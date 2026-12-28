@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Can a trained model beat the NIFTY 50?</title>
 <meta name="description" content="Model portfolios of NIFTY 50 shares, tested after costs and tax, then followed on paper.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 13l4-5 3 3 7-8' fill='none' stroke='%23d14b12' stroke-width='2'/%3E%3C/svg%3E">
 <style>
   :root {
     --page: #ffffff; --ink: #111111; --muted: #5f5f5f; --grid: #e4e4e4; --rule: #111111;
@@ -628,7 +629,8 @@ function forward() {
     ? `Market readings outside what the models learned from: ${far.map(([c, s]) => `${c.replaceAll("_", " ")} on ${pct(s, 0)} of the last 60 days`).join("; ")}.`
     : "Market readings are within what the models learned from." }, drift);
   el("li", { textContent: `Largest rise in missing inputs: ${pct(Math.max(d.most_new_gaps, 0))} (${d.gappiest.replaceAll("_", " ")}). ` +
-    "Inputs measured against the total return index are missing on days its source has not published." }, drift);
+    "For signals made from 28 December 2026, days the total return index has not published are estimated " +
+    "from price moves, without dividends. Before that, those inputs were left blank." }, drift);
   el("li", { textContent: d.live_ic === null ? "Live ranking skill: not yet known; no signal is 20 trading days old."
     : `Live ranking skill: ${num(d.live_ic, 3)} over ${d.scored_signals} signals.` }, drift);
   if (p.restated) el("li", { textContent: `${p.restated} recorded values changed because past prices were restated at the source.` }, drift);

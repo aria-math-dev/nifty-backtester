@@ -5,12 +5,23 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import pandas as pd
 
 from research import evaluate, models, paper, train
 from research.tests.synthetic import market
 
 SYMBOLS = tuple(f"S{i}" for i in range(8))
+
+
+class CarriedIndex(unittest.TestCase):
+    def test_only_days_after_the_last_published_value_are_estimated(self):
+        bench = pd.DataFrame({"date": pd.bdate_range("2026-12-10", periods=5),
+                              "tri": [200.0, 220.0, np.nan, np.nan, np.nan],
+                              "index_close": [100.0, 100.0, 105.0, np.nan, 90.0]})
+        out = paper.carry_index(bench)
+        np.testing.assert_allclose(out["tri"], [200.0, 220.0, 231.0, np.nan, 198.0])
+        self.assertEqual(int(bench["tri"].isna().sum()), 3)  # the caller's table is left as published
 
 
 @unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")
@@ -136,6 +147,21 @@ class Paper(unittest.TestCase):
         self.run_after_close(1000, hours=10 + 96)  # written four days later
         self.run_after_close(1001)  # the data now shows when the market next opened
         self.assertIn("after the next open: 1", (self.book / "report.md").read_text())
+
+    def test_a_late_total_return_index_is_estimated_for_the_inputs_and_nothing_else(self):
+        self.bench[["index_open", "index_close"]] /= 2  # the price index: another level, the same daily moves
+        punctual = self.run_after_close(1000)
+        self.bench.loc[self.bench["date"] > self.days[989], "tri"] = np.nan  # published ten days short
+        self.book = self.book.with_name("late")
+        late = self.run_after_close(1000)
+        status = json.loads((self.book / "status.json").read_text())
+        published = str(pd.Timestamp(self.days[989]).date())
+        self.assertLessEqual(status["drift"]["most_new_gaps"], 0.0)  # no input went blank
+        self.assertEqual((late["scores"], late["targets"]), (punctual["scores"], punctual["targets"]))
+        self.assertEqual(late["total_return_to"], published)  # the record says where the estimate began
+        self.assertEqual(status["freshness"]["total_return_to"], published)
+        rows = evaluate.Data(self.cache, inputs=paper.carry_index).rows
+        self.assertTrue(rows.loc[rows["end_20"] > published, "bench_20"].isna().all())  # outcomes wait for the index
 
     def test_refitting_gives_the_scores_the_search_produced(self):
         self.run_after_close(1000)

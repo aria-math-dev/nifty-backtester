@@ -31,14 +31,14 @@ INDEX_LEVELS = {"nifty50_price", "nifty50_tri"}
 class Data:
     """Everything read once."""
 
-    def __init__(self, cache=CACHE):
+    def __init__(self, cache=CACHE, inputs=None):
         self.panel = pd.read_parquet(cache / "panel.parquet")
         bench = pd.read_parquet(cache / "benchmarks.parquet").set_index("date")
         self.tri = bench["tri"].dropna()
         self.index = bench[["index_open", "index_close"]].dropna()
         self.rate = bench["rate"].ffill()
         self.sectors = dict(pd.read_csv(ROOT / "config" / "sectors.csv").itertuples(index=False))
-        rows, self.version = train.load_rows(cache)
+        rows, self.version = train.load_rows(cache, inputs)
         self.rows = rows
         raw = features.compute(self.panel, bench.reset_index())
         self.momentum = raw[["date", "symbol", "mom_12_1"]].rename(columns={"mom_12_1": "momentum_12_1"})

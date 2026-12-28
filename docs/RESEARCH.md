@@ -245,6 +245,11 @@ outside the training range and missing inputs. There is no broker connection and
 program. `.github/workflows/paper.yml` runs it on weekdays and keeps the record on a `paper` branch.
 GitHub only runs that schedule once the workflow is on `main`.
 
+The total return index source can lag the share prices by days. For those days the paper job estimates the
+index from price index moves, without dividends, for the models' inputs only; each log line records the
+last published day. Carried 8 trading days, the estimate has been at most 0.33% away from the published
+index since 2013 (median 0.02%). Outcomes, account values and the results above use the published index.
+
 ### Waiting for data
 
 `research/fundamentals.py` loads company figures or news by the date they were published and rejects
@@ -294,6 +299,10 @@ fixed code has not been done.
   experiment log, 18 old rows have `NaN` written as `null`, and 18 rerun rows with a note follow them.
 - The simulator now also reports holdings, and two display fixes were made to the cash row. No scoring
   changed.
+- From 28 December 2026 the paper job estimates late total return index days, as described under Paper
+  trading. The first signal, for 24 December, was made with 10 of its 43 inputs blank and stays as made.
+  On data fetched on 28 December, filling them would have changed 2 of its 10 top-ranked shares (rank
+  correlation 0.85). The reports and their code version are unchanged.
 
 ## Limits
 
