@@ -1,6 +1,15 @@
 # Research platform: progress
 
-Branch `research-platform`. Nothing is pushed until the owner says so.
+The original research platform was merged into main. Follow-up work is tracked in the commit history.
+
+## Reliability work
+
+- Python lint and combined line/branch coverage in CI. The required minimum is 70%.
+- Late signals remain in the audit log but cannot trigger trades or enter forward skill metrics.
+- Synthetic 50, 100 and 500 security benchmarks with repeated-output checks.
+- A local, versioned SQLite index and read-only health and account endpoints.
+- The published design and holdout reports remain historical results. No new trial was selected.
+- See [operations](docs/DEPLOYMENT.md) for the local monitor and pending external inputs.
 
 ## Audit of the starting point (commit 762b254)
 
@@ -32,8 +41,7 @@ Baseline: 7 of 7 CTest tests pass; the published table reproduces to within roun
 - [x] 9. Analytics and benchmarks
 - [x] 10. Dashboard (`scripts/build_research.py`)
 - [x] 11. Paper trading (the daily job runs only once it is on `main`)
-- [ ] 12. CI, coverage, docs, final verification: done locally, and CI passed on GitHub on 27 December
-  2026. The Python code still has no coverage measurement or lint.
+- [x] 12. Offline CI, coverage, documentation and regression checks. Forward evidence is still accumulating.
 
 ## Result on 2018 to 2024 (design years, after charges and capital gains tax)
 

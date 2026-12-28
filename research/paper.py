@@ -31,6 +31,18 @@ def digest(data):
     return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()
 
 
+def carry_index(bench):
+    """The benchmarks with the days the total return index has not published yet estimated from the price index.
+
+    The source can lag the share prices by days, which would leave the models' index-based inputs blank. The
+    estimate leaves out dividends, so only this record's model inputs see it: outcomes, account values and the
+    research results keep the published index.
+    """
+    tri, price = bench["tri"], bench["index_close"]
+    last = tri.last_valid_index()
+    return bench.assign(tri=tri.where(bench.index <= last, tri[last] * price / price[last]))
+
+
 def broken_at(lines):
     """The first log line whose number or link to the line before is wrong, or None."""
     for i, line in enumerate(lines):
@@ -103,6 +115,7 @@ def new_entry(data, folder, frozen, entries, lines, now):
     now = now or dt.datetime.now(dt.timezone.utc)
     return {"seq": len(entries), "made_at": now.isoformat(timespec="seconds"), "signal_date": str(date.date()),
             "data_version": data.version, "trained_on": trained_on,
+            "total_return_to": str(data.tri.index[-1].date()),  # later days in the inputs were estimated
             "frozen_sha256": digest(train.FROZEN.read_bytes()),
             "scores": {s: round(float(v), 5) for s, v in scores.items()}, "targets": targets,
             "prev": digest(lines[-1]) if lines else ""}
@@ -329,7 +342,7 @@ def _run(folder, now):
         raise SystemExit("paper signal dates must be unique and strictly increasing")
     if any(e["frozen_sha256"] != frozen_hash for e in entries):
         raise SystemExit("the frozen strategy changed since this record began; start a new record")
-    data = evaluate.Data(evaluate.CACHE)
+    data = evaluate.Data(evaluate.CACHE, inputs=carry_index)
     if data.rows.empty or data.rows["date"].max() != data.panel["date"].max():
         raise SystemExit("latest prices and model inputs differ; paper record unchanged")
     if entries and data.rows["date"].max() < pd.Timestamp(entries[-1]["signal_date"]):

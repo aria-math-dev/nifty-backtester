@@ -33,10 +33,12 @@ def code_version():
     return digest.hexdigest()[:10]
 
 
-def load_rows(cache=CACHE):
+def load_rows(cache=CACHE, inputs=None):
+    """Features and outcomes by share and day. `inputs` may adjust the benchmarks the features read."""
     panel = pd.read_parquet(cache / "panel.parquet")
     bench = pd.read_parquet(cache / "benchmarks.parquet")
-    rows = dataset.assemble(features.compute(panel, bench), labels.compute(panel, bench))
+    seen = inputs(bench) if inputs else bench
+    rows = dataset.assemble(features.compute(panel, seen), labels.compute(panel, bench))
     version = json.loads((cache / "dataset.json").read_text())["version"]
     return rows, f"{version}-{code_version()}"
 

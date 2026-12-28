@@ -1,12 +1,19 @@
 # nifty-backtester
 
-A C++17 backtester that checks whether simple timing rules beat just holding NIFTY 50.
+Two related experiments ask whether timing the NIFTY 50 or ranking its members beats holding the index.
+Neither demonstrated a reliable advantage in the published tests.
 
-The code and this README were written by Claude, an AI, at my direction.
+**Maintainer** [@aria-math-dev](https://github.com/aria-math-dev)
 
-## Result
+AI tools generated the original code and README under the maintainer's direction and assisted
+with subsequent development, testing and documentation.
 
-They did not. 12 Oct 2009 to 24 Dec 2026, Yahoo daily data, costs 10 bps each way plus 5 bps
+[Research results](docs/RESEARCH.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Benchmarks](docs/BENCHMARKS.md) · [Run locally](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md)
+
+## Index timing results
+
+12 Oct 2009 to 24 Dec 2026, Yahoo daily data, costs 10 bps each way plus 5 bps
 slippage, cash at 6.5%, dividends assumed at 1.3%.
 
 | Strategy | CAGR | Volatility | Sharpe | Max fall | Trades | Sharpe gap |

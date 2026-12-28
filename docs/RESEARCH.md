@@ -239,11 +239,17 @@ depository charge and a 31.2% dividend tax rate.
 ### Paper trading
 
 `python -m research.paper` logs the day's scores and weights with a hash of the line before, then replays
-virtual accounts of Rs 10 lakh from that log. A signal written after the next open is counted apart. It
+virtual accounts of Rs 10 lakh from that log. Since the reliability update, a decision recorded at or after the next observed 09:15 IST open
+is logged but excluded from replay, rebalance scheduling and forward scoring. It
 refuses to go on if an old line or the frozen choice has changed, and it reports market readings
 outside the training range and missing inputs. There is no broker connection and no order leaves the
 program. `.github/workflows/paper.yml` runs it on weekdays and keeps the record on a `paper` branch.
 GitHub only runs that schedule once the workflow is on `main`.
+
+The total return index source can lag the share prices by days. For those days the paper job estimates the
+index from price index moves, without dividends, for the models' inputs only; each log line records the
+last published day. Carried 8 trading days, the estimate has been at most 0.33% away from the published
+index since 2013 (median 0.02%). Outcomes, account values and the results above use the published index.
 
 ### Waiting for data
 
@@ -256,7 +262,6 @@ Linux, Python 3.13, a C++17 compiler, CMake 3.16 or later, git and about 3 GB of
 
 ```sh
 git clone https://github.com/aria-math-dev/nifty-backtester && cd nifty-backtester
-git switch research-platform
 cmake -S . -B build && cmake --build build && ctest --test-dir build
 python3.13 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r requirements-research.txt
@@ -272,7 +277,10 @@ python scripts/build_research.py --out research.html
 
 One page test is skipped if Chrome is not installed.
 
-## Reproducibility
+## Reproducibility of the original study
+
+The published reports predate the reliability updates. The newer implementation has not been
+rerun on the held-back period. For the original snapshot, see [the merged study](https://github.com/aria-math-dev/nifty-backtester/tree/b9bbc3ae8ee87b63137c6d99beeb8a437bec8b2e).
 
 On 27 December 2026 the whole pipeline was run again in a fresh clone, with a new virtual environment and
 the pinned sources (data version `43b499f1396e`). `design.json`, `holdout.json` and `page.json` came out
@@ -294,6 +302,10 @@ fixed code has not been done.
   experiment log, 18 old rows have `NaN` written as `null`, and 18 rerun rows with a note follow them.
 - The simulator now also reports holdings, and two display fixes were made to the cash row. No scoring
   changed.
+- From 28 December 2026 the paper job estimates late total return index days, as described under Paper
+  trading. The first signal, for 24 December, was made with 10 of its 43 inputs blank and stays as made.
+  On data fetched on 28 December, filling them would have changed 2 of its 10 top-ranked shares (rank
+  correlation 0.85). The reports and their code version are unchanged.
 
 ## Limits
 
@@ -304,7 +316,7 @@ fixed code has not been done.
   the eight-year limit.
 - 2025 to 2026 holds only 23 non-overlapping 20-day periods.
 - One market, one universe of 50 large companies, no shorting and no borrowing.
-- The Python code has tests but no coverage measurement, linter or type check.
+- Python lint checks catch selected errors. There is no full static type check. See [testing](TESTING.md).
 - CI has passed on GitHub, but the weekday paper job is new and its record is short.
 
 ## How mature is it
@@ -319,7 +331,7 @@ did not write the code.
 | Models | Run as designed and show little skill. |
 | Simulation | Detailed, with some charges assumed. |
 | Statistics | Corrects for the 22 portfolios tried, not for every model and horizon score. |
-| Engineering | C++ and Python are tested. Python quality checks are missing. |
+| Engineering | C++ and Python tests run in CI with coverage thresholds. |
 | Forward record | Started on 24 December 2026. Too short to judge. |
 
 Overall: a research tool that reports a negative result honestly. It is not ready to manage money. To get
