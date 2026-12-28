@@ -24,10 +24,21 @@ def refresh(folder, db):
         raise ValueError("inconsistent snapshot and log length")
     previous = ""
     signal_dates = []
+    predictor = state.get("predictor", "ensemble")
+    if any(type(record.get(key)) is not int or record[key] < 0 for key in ("signals", "late", "waiting")):
+        raise ValueError("invalid signal counts")
+    if record["late"] + record["waiting"] > record["signals"]:
+        raise ValueError("invalid signal counts")
     for seq, line in enumerate(lines):
         entry = json.loads(line)
         if (entry["seq"], entry["prev"]) != (seq, previous):
             raise ValueError(f"broken paper log at line {seq + 1}")
+        if entry.get("predictor", "ensemble") != predictor:
+            raise ValueError("predictor differs between snapshot and log")
+        day = dt.date.fromisoformat(entry["signal_date"])
+        made = dt.datetime.fromisoformat(entry["made_at"])
+        if made.tzinfo is None or made < dt.datetime.combine(day, dt.time(15, 30), tzinfo=IST):
+            raise ValueError("signal timestamp is missing a zone or precedes market close")
         previous = hashlib.sha256(line.encode()).hexdigest()
         signal_dates.append(entry["signal_date"])
     if (signal_dates != sorted(set(signal_dates)) or signal_dates[0] != state["started"]
@@ -39,6 +50,8 @@ def refresh(folder, db):
     start, end = dt.date.fromisoformat(state["started"]), dt.date.fromisoformat(state["data_to"])
     if end < dt.date.fromisoformat(record["signal_date"]):
         raise ValueError("signal exceeds snapshot")
+    if state["freshness"]["share_prices_to"] != state["data_to"]:
+        raise ValueError("share price freshness differs from snapshot date")
     with (folder / "history.csv").open(newline="") as stream:
         history = [(r["date"], r["book"], float(r["equity"])) for r in csv.DictReader(stream)]
     sessions = {}

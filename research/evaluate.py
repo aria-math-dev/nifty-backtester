@@ -133,6 +133,14 @@ def configs(design):
         yield name, {**design["primary"], **changes}
 
 
+def period_configs(period, design):
+    """The held-back evaluation must use the saved configurations, not a mutable design file."""
+    if period == "holdout":
+        frozen = json.loads(train.FROZEN.read_text())
+        return {name: frozen["configs"][name] for name in frozen["evaluate"]}
+    return dict(configs(design))
+
+
 # ------------------------------------------------------------------ benchmarks
 
 def index_rules(data, start, end, total_return=False, sold=False):
@@ -206,15 +214,21 @@ def benchmarks(data, prices, dates, risk_like=None):
 def classification(truth, predicted, score):
     keep = np.isfinite(truth) & np.isfinite(score)
     truth, predicted, score = truth[keep].astype(int), predicted[keep].astype(int), score[keep]
-    return {"accuracy": accuracy_score(truth, predicted), "precision": precision_score(truth, predicted),
-            "recall": recall_score(truth, predicted), "f1": f1_score(truth, predicted),
-            "roc_auc": roc_auc_score(truth, score), "base_rate": truth.mean()}
+    if not len(truth):
+        return dict.fromkeys(("accuracy", "precision", "recall", "f1", "roc_auc", "base_rate"), np.nan)
+    return {"accuracy": accuracy_score(truth, predicted), "precision": precision_score(truth, predicted, zero_division=0),
+            "recall": recall_score(truth, predicted, zero_division=0), "f1": f1_score(truth, predicted, zero_division=0),
+            "roc_auc": roc_auc_score(truth, score) if len(np.unique(truth)) == 2 else np.nan,
+            "base_rate": truth.mean()}
 
 
 def daily_auc(dates, truth, score):
     """ROC area among one day's shares, for each day: level changes between yearly models drop out."""
-    table = pd.DataFrame({"date": np.asarray(dates), "truth": truth, "score": score}).dropna()
+    table = pd.DataFrame({"date": np.asarray(dates), "truth": truth, "score": score})
+    table = table[np.isfinite(table["truth"]) & np.isfinite(table["score"])].dropna()
     both = table.groupby("date")["truth"].transform("nunique") == 2
+    if not both.any():
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     return table[both].groupby("date")[["truth", "score"]].apply(lambda d: roc_auc_score(d["truth"], d["score"]))
 
 
@@ -234,15 +248,16 @@ def model_skill(data, preds, horizon, before=None):
     for name in models.RANKERS + ["per_stock", "ensemble", "momentum_12_1"]:
         if name not in merged:
             continue
-        ic = stats.daily_ic(merged["date"], merged[name], merged[f"fwd_{horizon}"])
+        scores = merged[name].where(np.isfinite(merged[name]))
+        ic = stats.daily_ic(merged["date"], scores, merged[f"fwd_{horizon}"])
         entry = stats.ic_summary(ic, horizon)
         entry["ci_low"], entry["ci_high"] = stats.bootstrap_ci(ic.to_numpy(), np.mean, block=max(20, horizon * 2))
         entry["by_year"] = {int(k): float(v) for k, v in ic.groupby(pd.DatetimeIndex(ic.index).year).mean().items()}
-        day_median = merged.groupby("date")[name].transform("median")
+        day_median = scores.groupby(merged["date"]).transform("median")
         excess = merged[f"excess_{horizon}"].to_numpy(float)
         truth = np.where(np.isfinite(excess), (excess > 0).astype(float), np.nan)
-        place = merged.groupby("date")[name].rank(pct=True).to_numpy()
-        entry.update(classification(truth, (merged[name] > day_median).to_numpy(), place))
+        place = scores.groupby(merged["date"]).rank(pct=True).to_numpy()
+        entry.update(classification(truth, (scores > day_median).to_numpy(), place))
         out[name] = entry
     beat = merged[f"beat_{horizon}"].to_numpy(float)
     chance = merged["logistic_probability"].to_numpy(float)
@@ -250,20 +265,20 @@ def model_skill(data, preds, horizon, before=None):
     bins = np.clip((chance[keep] * 10).astype(int), 0, 9)
     out["beats_index_probability"] = {
         **classification(beat, chance > 0.5, chance), **auc_summary(merged["date"], beat, chance),
-        "brier": brier_score_loss(beat[keep], chance[keep]),
-        "brier_of_base_rate": float(beat[keep].var()),
+        "brier": brier_score_loss(beat[keep], chance[keep]) if keep.any() else np.nan,
+        "brier_of_base_rate": float(beat[keep].var()) if keep.any() else np.nan,
         "calibration": [{"predicted": float(chance[keep][bins == b].mean()),
                          "happened": float(beat[keep][bins == b].mean()), "count": int((bins == b).sum())}
                         for b in np.unique(bins)]}
     down = merged["down"].to_numpy(float)
     risk = merged["downside_probability"].to_numpy(float)
     keep = np.isfinite(down) & np.isfinite(risk)
-    top = risk[keep] >= np.quantile(risk[keep], 0.9)
-    out["falls_7pct_in_20_days"] = {"roc_auc": float(roc_auc_score(down[keep], risk[keep])),
+    top = risk[keep] >= np.quantile(risk[keep], 0.9) if keep.any() else np.array([], dtype=bool)
+    out["falls_7pct_in_20_days"] = {"roc_auc": classification(down, risk > 0.5, risk)["roc_auc"],
                                    **auc_summary(merged["date"], down, risk),
-                                   "base_rate": float(down[keep].mean()),
-                                   "rate_in_riskiest_tenth": float(down[keep][top].mean()),
-                                   "brier": float(brier_score_loss(down[keep], risk[keep]))}
+                                   "base_rate": float(down[keep].mean()) if keep.any() else np.nan,
+                                   "rate_in_riskiest_tenth": float(down[keep][top].mean()) if top.any() else np.nan,
+                                   "brier": float(brier_score_loss(down[keep], risk[keep])) if keep.any() else np.nan}
     return out
 
 
@@ -325,10 +340,7 @@ def run(period, data=None):
     last = last or int(data.panel["date"].max().year)
     years = list(range(first, last + 1))
     holdout = period == "holdout"
-    wanted = dict(configs(design))
-    if holdout:
-        frozen = json.loads(train.FROZEN.read_text())
-        wanted = {name: wanted[name] for name in frozen["evaluate"]}
+    wanted = period_configs(period, design)
 
     prices = data.prices_file()
     cache, results, curves = {}, {}, {}

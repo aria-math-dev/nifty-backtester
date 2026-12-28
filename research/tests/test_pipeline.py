@@ -1,6 +1,7 @@
 """End to end on a made-up market: train one year, build the portfolio, simulate it, describe it."""
 import json
 import tempfile
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +11,41 @@ import pandas as pd
 
 from research import compare_inputs, evaluate, models, train, publish
 from research.tests.synthetic import market
+
+
+class EvaluationBoundaries(unittest.TestCase):
+    def test_frozen_configs_do_not_follow_changed_design(self):
+        # No market data or results are read: exercise the configuration boundary only.
+        design = {"primary": {"top": 99}, "variants": {"extra": {"top": 88}}}
+        frozen = {"evaluate": ["primary"], "configs": {"primary": {"top": 10}}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "frozen.json")
+            path.write_text(json.dumps(frozen))
+            with mock.patch.object(train, "FROZEN", path):
+                self.assertEqual(evaluate.period_configs("holdout", design), {"primary": {"top": 10}})
+                self.assertEqual(evaluate.period_configs("design", design)["primary"]["top"], 99)
+
+    def test_classification_without_two_classes_or_completed_outcomes(self):
+        day = pd.Timestamp("2024-01-02")
+        rows = pd.DataFrame({"date": [day] * 2, "symbol": ["A", "B"],
+                             "end_20": [day + pd.Timedelta(days=20)] * 2,
+                             "fwd_20": [0.01, 0.02], "excess_20": [0.01, 0.02],
+                             "beat_20": [1., 1.], "down": [0., 0.]})
+        preds = rows[["date", "symbol"]].assign(ridge=[0.1, 0.2], logistic_probability=[0.7, 0.8],
+                                               downside_probability=[0.1, 0.2])
+        skill = evaluate.model_skill(SimpleNamespace(rows=rows), preds, 20)
+        self.assertTrue(np.isnan(skill["ridge"]["roc_auc"]))
+        self.assertAlmostEqual(skill["ridge"]["mean_ic"], 1.)
+        self.assertTrue(np.isnan(skill["falls_7pct_in_20_days"]["roc_auc"]))
+        self.assertTrue(np.isnan(skill["beats_index_probability"]["roc_auc_within_day"]))
+        self.assertEqual(skill["beats_index_probability"]["within_day_by_year"], {})
+        empty = evaluate.model_skill(SimpleNamespace(rows=rows), preds, 20, before=day)
+        exported = json.loads(evaluate.to_json(empty))
+        self.assertIsNone(exported["ridge"]["ci_low"])
+        self.assertIsNone(exported["ridge"]["accuracy"])
+        self.assertIsNone(exported["falls_7pct_in_20_days"]["brier"])
+        self.assertIsNone(exported["beats_index_probability"]["brier"])
+        self.assertEqual(exported["beats_index_probability"]["calibration"], [])
 
 
 @unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")

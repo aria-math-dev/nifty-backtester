@@ -41,6 +41,10 @@ def carry_index(bench):
     """
     tri, price = bench["tri"], bench["index_close"]
     last = tri.last_valid_index()
+    if last is None or not np.isfinite(tri[last]) or tri[last] <= 0:
+        raise ValueError("no valid total-return index anchor")
+    if not np.isfinite(price[last]) or price[last] <= 0:
+        raise ValueError("no valid price index anchor at the last total-return observation")
     return bench.assign(tri=tri.where(bench.index <= last, tri[last] * price / price[last]))
 
 
@@ -147,6 +151,9 @@ def timing(entry, days):
     made = pd.Timestamp(entry["made_at"])
     if made.tzinfo is None or pd.isna(made):
         raise ValueError("record time must include a timezone")
+    closing = date.tz_localize("Asia/Kolkata") + pd.Timedelta(hours=15, minutes=30)
+    if made < closing:
+        raise ValueError("signal recorded before the market close")
     if pos + 1 == len(days):
         return "waiting"
     opening = days[pos + 1].tz_localize("Asia/Kolkata") + pd.Timedelta(hours=9, minutes=15)

@@ -8,7 +8,8 @@ YEAR = 252
 
 def daily_ic(day, scores, outcomes):
     """Rank correlation between score and outcome, one number per day."""
-    frame = pd.DataFrame({"day": np.asarray(day), "s": np.asarray(scores), "o": np.asarray(outcomes)}).dropna()
+    frame = pd.DataFrame({"day": np.asarray(day), "s": np.asarray(scores), "o": np.asarray(outcomes)})
+    frame = frame.replace([np.inf, -np.inf], np.nan).dropna()
     ranks = frame.groupby("day")[["s", "o"]].rank()
     ranks["day"] = frame["day"]
     ranks[["s", "o"]] -= ranks.groupby("day")[["s", "o"]].transform("mean")
@@ -39,6 +40,8 @@ def block_indices(length, block, draws, seed):
 def bootstrap_ci(values, statistic, block=20, draws=2000, seed=1, level=0.95):
     """Interval for `statistic` of one series, or of the rows of a two-column array taken together."""
     values = np.asarray(values, float)
+    if not len(values) or not np.isfinite(values).all():
+        return float("nan"), float("nan")
     results = [statistic(values[i]) for i in block_indices(len(values), block, draws, seed)]
     tail = (1 - level) / 2
     return float(np.quantile(results, tail)), float(np.quantile(results, 1 - tail))

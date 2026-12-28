@@ -57,6 +57,28 @@ class PointInTime(unittest.TestCase):
         with self.assertRaises(ValueError):
             records("AAA,2024-03-31,,eps,10")
 
+    def test_invalid_input_fields_are_refused(self):
+        for line, reason in [
+            (",2024-03-31,2024-05-05T18:00:00+05:30,eps,10", "missing symbol"),
+            ("AAA,2024-03-31,2024-05-05T18:00:00+05:30,,10", "missing field"),
+            ("AAA,,2024-05-05T18:00:00+05:30,eps,10", "calendar date"),
+            ("AAA,2024-03-31,2024-05-05T18:00:00+05:30,eps,inf", "finite"),
+            ("AAA,2024-03-31,2024-05-05T18:00:00+05:30,eps,unknown", "finite"),
+        ]:
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, reason):
+                records(line)
+
+    def test_duplicate_instants_are_refused_even_with_different_offsets(self):
+        with self.assertRaisesRegex(ValueError, "duplicate publication"):
+            records("AAA,2024-03-31,2024-05-05T18:00:00+05:30,eps,10",
+                    "AAA,2024-03-31,2024-05-05T12:30:00Z,eps,12")
+
+    def test_period_end_uses_indian_calendar_date(self):
+        facts = records("AAA,2024-03-31,2024-03-31T01:00:00+05:30,eps,10")
+        self.assertEqual(fundamentals.as_of(facts, at("2024-03-31 01:00")).loc["AAA", "eps"], 10)
+        with self.assertRaisesRegex(ValueError, "published before"):
+            records("AAA,2024-03-31,2024-03-30T18:29:00Z,eps,10")
+
     def test_no_data_gives_an_empty_table(self):
         self.assertTrue(fundamentals.as_of(records(), at("2024-09-02 15:30")).empty)
 

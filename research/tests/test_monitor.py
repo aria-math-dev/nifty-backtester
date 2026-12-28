@@ -78,6 +78,52 @@ class Monitor(unittest.TestCase):
             monitor.refresh(self.folder, self.db)
         self.assertEqual(self.snapshot, monitor.response(self.db, "/v1/status")[1])
 
+    def test_rejects_inconsistent_snapshot_metadata(self):
+        path = self.folder / "status.json"
+        for update, reason in [
+            ({"predictor": "other"}, "predictor"),
+            ({"record": {**self.snapshot["record"], "late": -1}}, "counts"),
+            ({"record": {**self.snapshot["record"], "waiting": self.snapshot["record"]["signals"] + 1}}, "counts"),
+            ({"selected": "missing"}, "account list"),
+            ({"freshness": {**self.snapshot["freshness"], "share_prices_to": "1900-01-01"}}, "freshness"),
+        ]:
+            with self.subTest(reason=reason):
+                path.write_text(json.dumps({**self.snapshot, **update}))
+                with self.assertRaisesRegex(ValueError, reason):
+                    monitor.refresh(self.folder, self.db)
+                self.assertEqual(monitor.response(self.db, "/v1/status")[1], self.snapshot)
+
+    def test_rejects_a_log_timestamp_before_the_close(self):
+        path = self.folder / "log.jsonl"
+        lines = path.read_text().splitlines()
+        entry = json.loads(lines[0])
+        entry["made_at"] = entry["signal_date"] + "T09:00:00+05:30"
+        lines[0] = json.dumps(entry)
+        path.write_text("\n".join(lines) + "\n")
+        with self.assertRaisesRegex(ValueError, "precedes market close"):
+            monitor.refresh(self.folder, self.db)
+
+    def test_rejects_inconsistent_log_and_history(self):
+        log = self.folder / "log.jsonl"
+        original = log.read_text()
+        log.write_text("")
+        with self.assertRaisesRegex(ValueError, "log length"):
+            monitor.refresh(self.folder, self.db)
+        entry = json.loads(original.splitlines()[0])
+        entry["seq"] = 999
+        log.write_text(json.dumps(entry) + "\n" + "\n".join(original.splitlines()[1:]) + "\n")
+        with self.assertRaisesRegex(ValueError, "broken paper log"):
+            monitor.refresh(self.folder, self.db)
+        log.write_text(original)
+        history = self.folder / "history.csv"
+        original_history = history.read_text()
+        history.write_text(original_history + original_history.splitlines()[1] + "\n")
+        with self.assertRaisesRegex(ValueError, "duplicate account"):
+            monitor.refresh(self.folder, self.db)
+        history.write_text(original_history.replace("1000000", "-1", 1))
+        with self.assertRaisesRegex(ValueError, "invalid account history"):
+            monitor.refresh(self.folder, self.db)
+
     def test_growth_then_rewrite_of_last_signal(self):
         log = self.folder / "log.jsonl"
         lines = log.read_text().splitlines()
@@ -88,6 +134,7 @@ class Monitor(unittest.TestCase):
         lines.append(json.dumps(new))
         log.write_text("\n".join(lines) + "\n")
         self.snapshot.update(data_to=tomorrow)
+        self.snapshot["freshness"]["share_prices_to"] = tomorrow
         self.snapshot["record"].update(signals=len(lines), made_at=new["made_at"], signal_date=tomorrow)
         (self.folder / "status.json").write_text(json.dumps(self.snapshot))
         with (self.folder / "history.csv").open("a") as stream:

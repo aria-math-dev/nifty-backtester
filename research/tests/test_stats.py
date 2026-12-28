@@ -13,6 +13,10 @@ class Ranking(unittest.TestCase):
         np.testing.assert_allclose(stats.daily_ic(day, outcome, outcome), [1, 1])
         np.testing.assert_allclose(stats.daily_ic(day, -outcome, outcome), [-1, -1])
 
+    def test_nonfinite_scores_do_not_count_as_rankings(self):
+        ic = stats.daily_ic(["a"] * 3, [1., 2., np.inf], [1., 2., 0.])
+        np.testing.assert_allclose(ic, [1.])
+
     def test_t_statistic_counts_only_periods_that_do_not_overlap(self):
         ic = pd.Series(np.tile([0.1, 0.3], 100))
         all_days, spaced = stats.ic_summary(ic, horizon=1), stats.ic_summary(ic, horizon=20)
@@ -28,6 +32,11 @@ class Luck(unittest.TestCase):
         low, high = stats.bootstrap_ci(self.noise[:, 0], np.mean)
         self.assertLess(low, 0)
         self.assertGreater(high, 0)
+
+    def test_unavailable_bootstrap_has_no_interval(self):
+        for values in ([], [0., np.nan], [[0., np.inf]]):
+            with self.subTest(values=values):
+                self.assertTrue(np.isnan(stats.bootstrap_ci(values, np.mean)).all())
 
     def test_deflated_sharpe_falls_as_more_things_are_tried(self):
         returns = self.noise[:, 0] + 0.001

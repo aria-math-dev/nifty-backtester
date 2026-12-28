@@ -70,7 +70,7 @@ def export(period, data):
     trades = pd.read_csv(evaluate.SIM / f"{period}_{selected}_trades.csv")
 
     design = json.loads(evaluate.DESIGN.read_text())
-    config = dict(evaluate.configs(design))[selected]
+    config = evaluate.period_configs(period, design)[selected]
     first, last = evaluate.PERIODS[period]
     years = list(range(first, (last or curves.index[-1].year) + 1))
     targets = evaluate.config_targets(data, config, years, {})

@@ -24,6 +24,16 @@ class CarriedIndex(unittest.TestCase):
         self.assertEqual(int(bench["tri"].isna().sum()), 3)  # the caller's table is left as published
 
 
+    def test_estimation_requires_a_valid_anchor(self):
+        bench = pd.DataFrame({"tri": [np.nan, np.nan], "index_close": [100., 101.]})
+        with self.assertRaisesRegex(ValueError, "total-return index anchor"):
+            paper.carry_index(bench)
+        for invalid in (0., np.nan, np.inf):
+            bench = pd.DataFrame({"tri": [200., np.nan], "index_close": [invalid, 101.]})
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "price index anchor"):
+                paper.carry_index(bench)
+
+
 @unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")
 class Paper(unittest.TestCase):
     def setUp(self):
@@ -255,6 +265,14 @@ class Paper(unittest.TestCase):
 
 
 class SignalTiming(unittest.TestCase):
+    def test_signal_cannot_use_the_close_before_it_happens(self):
+        days = pd.DatetimeIndex(["2024-01-03", "2024-01-04"])
+        entry = {"signal_date": "2024-01-03", "made_at": "2024-01-03T09:59:59Z"}
+        with self.assertRaisesRegex(ValueError, "before the market close"):
+            paper.timing(entry, days)
+        entry["made_at"] = "2024-01-03T10:00:00Z"
+        self.assertEqual(paper.timing(entry, days), "on_time")
+
     def test_next_observed_open_in_utc(self):
         days = pd.DatetimeIndex(["2025-01-03", "2025-01-07"])
         entry = {"signal_date": "2025-01-03", "made_at": "2025-01-07T03:44:59Z"}
