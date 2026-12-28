@@ -13,10 +13,8 @@ with subsequent development, testing and documentation.
 
 ## Forward predictions
 
-The default paper predictor is **XGBoost**. It ranks current members using a 20-session horizon.
-The momentum comparison is unchanged. New decisions go to `research/paper-xgboost/`.
-The historical ensemble study and earlier paper record keep their original labels.
-See the [run instructions](docs/DEPLOYMENT.md#xgboost-paper-run).
+The live paper predictor is the **ensemble**. It ranks current members over a 20-session horizon.
+The momentum comparison runs alongside it. See the [run instructions](docs/DEPLOYMENT.md#ensemble-paper-run).
 
 ## Index timing results
 

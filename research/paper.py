@@ -1,8 +1,7 @@
 """Paper trading. Virtual money: there is no broker here and no order leaves this program.
 
     python -m research.get_data --latest   # after the market closes
-    python -m research.paper              # XGBoost, separate from earlier ensemble decisions
-    python -m research.paper --model ensemble --folder out/ensemble  # optional comparison
+    python -m research.paper              # continue the live ensemble record
 
 The log is the record. Each line holds the scores and target weights made from data up to one day,
 when it was written, and the hash of the line before, so a later edit shows. Each account is replayed
@@ -23,7 +22,7 @@ import pandas as pd
 
 from research import evaluate, features, models, portfolio, regimes, splits, stats, train
 
-DEFAULT_MODEL = "xgboost"
+DEFAULT_MODEL = "ensemble"
 BOOK = train.ROOT / "paper"
 HORIZON = 20
 CAPITAL = 1_000_000

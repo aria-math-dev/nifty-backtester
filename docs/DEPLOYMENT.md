@@ -16,28 +16,21 @@ monitor. The research image adds the pinned analysis stack and runs the Python q
 Both need network access during build. The base image and OS packages may change over time.
 There is no browser in the images. Use the Linux CI research job for the headless page test.
 
-## XGBoost paper run
+## Ensemble paper run
 
-After installing the [research stack](TESTING.md), use a separate working copy for current data.
+The weekday job continues the ensemble record in `paper/` on the paper branch. It works
+on a copy and checks the existing log prefix before appending. The dashboard and monitor
+default to the ensemble. Single-model comparisons must use a separate record.
+
+For a local rehearsal after [setup](TESTING.md), work on a copy in a new directory.
 
 ```sh
 python -m research.get_data --latest
-python -m research.paper --model xgboost
-python scripts/build_research.py --out out/research.html
-python -m research.monitor --folder research/paper-xgboost --serve
+mkdir -p out
+cp -r research/paper out/ensemble-copy
+python -m research.paper --model ensemble --folder out/ensemble-copy
+python scripts/build_research.py --paper out/ensemble-copy --out out/research.html
 ```
-
-The default is XGBoost. Only this model is tuned for the new paper account. Its annual parameters
-are reused, while the trained estimator is reconstructed from the purged training fold. The 20-session
-horizon, weighting rules, turnover limits and momentum comparison are unchanged. A failed fit
-stops the run. The CLI also accepts `--model ensemble`, `ridge`, `logistic`, `forest` or `lightgbm`.
-Use a separate directory for each record. The original ensemble log remains at `research/paper`.
-An explicit `--folder` that contains a different predictor's log is rejected.
-
-The weekday job on main stores the new series under `paper-xgboost/` on the paper branch.
-Until the first XGBoost record is published, the dashboard can still show the earlier ensemble,
-identified by the predictor label. Historical design and held-back reports never change model.
-No result from the old account is evidence of future XGBoost performance.
 
 ## Local monitor
 
@@ -47,7 +40,7 @@ record to inspect later signals from the paper branch.
 
 ```sh
 git worktree add --detach ../nifty-record origin/paper
-python -m research.monitor --folder ../nifty-record/paper-xgboost --serve
+python -m research.monitor --folder ../nifty-record/paper --serve
 ```
 
 Open these local endpoints on the same machine.
@@ -58,7 +51,6 @@ Open these local endpoints on the same machine.
 | GET /v1/status | Full paper account status, selected book, scores, simulated orders and drift. |
 | GET /v1/history | Original daily equity observations ordered by date and account. |
 
-Before the first XGBoost record exists, use `../nifty-record/paper` for the earlier ensemble.
 The service listens on 127.0.0.1 port 8765 by default. Use `--port` to change the port.
 It serves the snapshot indexed at startup. Stop it before refreshing the worktree.
 Refresh the record from the original checkout with
