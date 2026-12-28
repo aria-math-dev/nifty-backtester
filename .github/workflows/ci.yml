@@ -67,5 +67,5 @@ jobs:
       # the paper record's tests replay accounts through the C++ simulator
       - run: cmake -S . -B build && cmake --build build -j
       # made-up data only: nothing is downloaded from the market sources
-      - run: python -m pip install --only-binary=:all: --no-deps -r requirements-quality.txt
+      - run: "python -m pip install --only-binary=:all: --no-deps -r requirements-quality.txt"
       - run: python scripts/check_research.py
