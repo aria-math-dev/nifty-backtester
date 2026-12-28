@@ -26,6 +26,20 @@ class Monitor(unittest.TestCase):
         self.snapshot = monitor.response(self.db, "/v1/status")[1]
         self.day = dt.date.fromisoformat(self.snapshot["data_to"])
 
+    def test_cli_outputs_snapshot_health_and_handles_stale_prices(self):
+        import io
+        from unittest.mock import patch
+
+        args = ["monitor", "--folder", str(self.folder), "--db", str(self.folder / "db.sqlite")]
+        with patch("sys.argv", args), patch("sys.stdout", new_callable=io.StringIO) as output:
+            try:
+                monitor.main()
+            except SystemExit as stop:
+                self.assertEqual(stop.code, 1)
+            record = json.loads(output.getvalue())
+            self.assertEqual(record["data_to"], str(self.day))
+            self.assertEqual(record["signals"], self.snapshot["record"]["signals"])
+
     def test_get_over_loopback(self):
         # Keep SQLite on the server's thread. The client is the only worker.
         with monitor.HTTPServer(("127.0.0.1", 0), monitor.Handler) as httpd:

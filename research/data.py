@@ -2,6 +2,7 @@
 
 Nothing is filled in. A day without a trade stays missing.
 """
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -46,7 +47,12 @@ def load_prices(repo, cache, since="2013-01-01"):
     cache.mkdir(parents=True, exist_ok=True)
     store, seen_path = cache / "bhav.parquet", cache / "bhav_files.json"
     seen = json.loads(seen_path.read_text()) if store.exists() and seen_path.exists() else {}
-    new = [p for p in bhavcopy_files(repo, since) if seen.get(p.name) != p.stat().st_size]
+    files = bhavcopy_files(repo, since)
+    current = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    # Replacements and deletions may remove names. Appending would keep stale rows.
+    if any(current.get(name) != checksum for name, checksum in seen.items()):
+        seen = {}
+    new = [p for p in files if p.name not in seen]
     frames = [pd.read_parquet(store)] if seen else []
     for path in new:
         try:
@@ -62,8 +68,7 @@ def load_prices(repo, cache, since="2013-01-01"):
               .drop_duplicates(["date", "symbol"]).drop(columns="rank").reset_index(drop=True))
     if new:
         out.to_parquet(store, index=False)
-        seen.update({p.name: p.stat().st_size for p in new})
-        seen_path.write_text(json.dumps(seen))
+        seen_path.write_text(json.dumps(current))
     return out
 
 

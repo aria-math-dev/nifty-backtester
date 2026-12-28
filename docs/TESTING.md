@@ -26,7 +26,7 @@ python bench/portfolio.py
 
 The compiler matrix uses GCC and Clang with and without memory checks. A separate job
 runs clang-tidy, fuzzing and a 90% C++ line threshold across tests and a CLI report.
-Python uses Ruff rules E9, F63, F7 and F82 and a 70% combined statement and branch
+Python uses Ruff rules E9, F63, F7 and F82 and a 90% combined statement and branch
 threshold for the research package excluding tests. These thresholds use different denominators.
 The synthetic suite never needs a market download. The CLI benchmark reports timings rather than
 failing on a noisy runner's speed. The C++ page test requires Node, Clang and wasm-ld.

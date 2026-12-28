@@ -8,7 +8,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from research import evaluate, models, train, publish
+from research import compare_inputs, evaluate, models, train, publish
 from research.tests.synthetic import market
 
 
@@ -114,6 +114,32 @@ class Pipeline(unittest.TestCase):
 
         self.assertEqual(json.loads(text, parse_constant=refuse), {"a": [None, None, 1.5, 2], "b": {"2018": None}})
 
+    def test_publication_cutoff_and_expiry(self):
+        days = pd.DataFrame({"symbol": ["A"] * 3, "date": pd.date_range("2020-01-01", periods=3)})
+        events = pd.DataFrame({"symbol": ["A", "A"], "period_end": pd.Timestamp("2019-12-31"),
+                               "field": ["sales", "sentiment"], "value": [50., 0.2],
+                               "published_at": pd.Timestamp("2020-01-01T10:01Z")})
+        extra = compare_inputs.align(days, events)
+        self.assertTrue(extra.iloc[0].isna().all())
+        self.assertEqual(extra.sentiment.iloc[1], 0.2)
+        self.assertTrue(pd.isna(extra.sentiment.iloc[2]))
+        self.assertEqual(extra.sales.iloc[2], 50)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            compare_inputs.align(days, pd.concat([events, events]))
+        with self.assertRaisesRegex(ValueError, "design years"):
+            compare_inputs.compare(days, events, [2025])
+
+    def test_compare_on_matched_design_year_sessions(self):
+        rows = self.data.rows
+        events = pd.DataFrame({"symbol": rows.symbol.unique(), "field": "sales", "value": 1.,
+                               "period_end": pd.Timestamp("2014-12-31"),
+                               "published_at": pd.Timestamp("2015-01-01T06:00Z")})
+        report = compare_inputs.compare(rows, events, [2018])
+        year = report["years"]["2018"]
+        self.assertEqual(year["observed_fraction"]["sales"], 1)
+        self.assertGreaterEqual(year["sessions"], 40)
+        self.assertTrue(np.isfinite(year["difference"]))
+
     def test_design_to_dashboard_without_accessing_published_results(self):
         out = train.CACHE / "scratch"
         out.mkdir(exist_ok=True)
@@ -143,7 +169,7 @@ class Pipeline(unittest.TestCase):
         frozen = root / "frozen.json"
         with (mock.patch.object(train, "MARKER", marker), mock.patch.object(train, "FROZEN", frozen),
               mock.patch.object(train, "REPORTS", root), mock.patch.object(train, "HOLDOUT_START", 2018),
-              mock.patch.object(train, "load_rows", return_value=(self.data.rows, self.data.version))):
+              mock.patch.object(train, "load_rows", return_value=(self.data.rows[self.data.rows.date.dt.year <= 2018], self.data.version))):
             with self.assertRaisesRegex(SystemExit, "freeze"):
                 train.main(["--holdout"])
             frozen.write_text("{}")

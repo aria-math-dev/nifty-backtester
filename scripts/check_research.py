@@ -17,7 +17,7 @@ def main():
         "bench/portfolio.py", "scripts/check_research.py")
     run("coverage", "run", "--branch", "--source=research", "-m", "unittest", "discover",
         "-s", "research/tests", "-t", ".")
-    run("coverage", "report", "--omit=research/tests/*", "--show-missing", "--fail-under=70")
+    run("coverage", "report", "--omit=research/tests/*", "--show-missing", "--fail-under=90")
 
 
 if __name__ == "__main__":

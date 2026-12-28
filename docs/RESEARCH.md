@@ -340,3 +340,16 @@ did not write the code.
 Overall: a research tool that reports a negative result honestly. It is not ready to manage money. To get
 closer it needs exchange data, a Treasury bill series, company figures with publication dates, a forward
 record of a year or more, and review by someone else.
+
+## Optional input comparison
+
+Run `python -m research.compare_inputs private.csv --years 2022 2023 2024` after building
+the pinned data. Supply authorised numeric observations using the column order
+`symbol,period_end,published_at,field,value`. Include a timezone in publication timestamps.
+For news use the field `sentiment` with a score between −1 and 1. Only the latest observation
+eligible at 15:30 IST is used. Sentiment expires after 24 hours.
+
+The command compares two fixed XGBoost specifications on matched design sessions with and
+without extra inputs. It reports observed fractions and a paired 40-session block bootstrap
+interval for the difference in mean daily rank correlation. This is exploratory ranking
+evidence. It does not change the frozen paper strategy or establish net profitability.

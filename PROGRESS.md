@@ -6,7 +6,7 @@ The original research platform was merged into main. Follow-up work is tracked i
 
 - XGBoost is the default predictor for a separate forward record. The ensemble history is preserved.
 
-- Python lint and combined line/branch coverage in CI. The required minimum is 70%.
+- Python lint and combined line/branch coverage in CI. The required minimum is 90%.
 - Late signals remain in the audit log but cannot trigger trades or enter forward skill metrics.
 - Synthetic 50, 100 and 500 security benchmarks with repeated-output checks.
 - A local, versioned SQLite index and read-only health and account endpoints.

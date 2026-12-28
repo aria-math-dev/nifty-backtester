@@ -58,6 +58,18 @@ class Ingest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "offline"):
                 sources.git(self.raw, "fetch")
 
+    def test_same_length_revision_and_removed_file(self):
+        header = "SYMBOL,SERIES,TIMESTAMP,OPEN,HIGH,LOW,CLOSE,PREVCLOSE,TOTTRDQTY\n"
+        first = self.file("historic_data/cm01JAN2015bhav.csv",
+                          header + "AAA,EQ,01-Jan-2015,100,101,99,100,100,10000\n")
+        self.file("historic_data/cm02JAN2015bhav.csv",
+                  header + "AAA,EQ,02-Jan-2015,100,101,99,100,100,10000\n")
+        self.assertEqual(len(build.data.load_prices(self.raw, self.root)), 2)
+        first.write_text(first.read_text().replace("AAA", "BBB"))
+        self.assertEqual(build.data.load_prices(self.raw, self.root).symbol.tolist(), ["BBB", "AAA"])
+        first.unlink()
+        self.assertEqual(build.data.load_prices(self.raw, self.root).symbol.tolist(), ["AAA"])
+
     def test_clean_sources_build_without_any_quality_warnings(self):
         self.file("manifest.json", json.dumps({"prices": dict(commit="abc", sha256="fixture", fetched_at="today")}))
         self.file("overrides.json", json.dumps(dict(no_predecessor=[], renames={}, actions=[])))
