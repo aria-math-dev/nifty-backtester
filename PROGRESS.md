@@ -71,7 +71,7 @@ is 0.027 against 0.028.
 | Declared primary: model ensemble | 6.7% | -0.05 (-1.40 to 1.15) | 14% |
 | 12-1 momentum | -6.4% | -0.46 (-1.77 to 0.88) | 17% |
 
-It did not beat the index or cash. Two years is too short to tell these apart: every range spans zero.
+The selected ensemble trailed both the index and cash. Equal weight beat the index by 3.8 percentage points. Two years is too short to tell these apart: every range spans zero.
 
 The full account, with every variant, is in `docs/RESEARCH.md`.
 

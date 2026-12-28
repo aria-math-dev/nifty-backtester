@@ -148,7 +148,9 @@ def build(cache):
                      | ((actions["kind"] == "rights") & actions["price"].isna())]
     issues.append(pd.DataFrame({"symbol": unread["symbol"], "date": unread["date"],
                                 "kind": "action_without_terms_" + unread["kind"], "value": np.nan}))
-    quality = pd.concat([i for i in issues if len(i)], ignore_index=True).sort_values(["kind", "symbol", "date"])
+    nonempty = [i for i in issues if len(i)]
+    quality = (pd.concat(nonempty, ignore_index=True).sort_values(["kind", "symbol", "date"])
+               if nonempty else pd.DataFrame(columns=["symbol", "date", "kind", "value"]))
 
     bench = benchmarks(trading_days, tri, index, load_repo(raw / "market" / "data" / "MACRO" / "rbi_policy_rates.csv"))
     panel.to_parquet(cache / "panel.parquet", index=False)

@@ -8,7 +8,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from research import evaluate, models, train
+from research import evaluate, models, train, publish
 from research.tests.synthetic import market
 
 
@@ -113,6 +113,45 @@ class Pipeline(unittest.TestCase):
             raise AssertionError(name)
 
         self.assertEqual(json.loads(text, parse_constant=refuse), {"a": [None, None, 1.5, 2], "b": {"2018": None}})
+
+    def test_design_to_dashboard_without_accessing_published_results(self):
+        out = train.CACHE / "scratch"
+        out.mkdir(exist_ok=True)
+        design = json.loads(evaluate.DESIGN.read_text())
+        design["primary"].update(top=3, max_weight=0.5, max_sector=1, max_corr=1.01)
+        design["variants"] = {"rule_momentum": {"model": "momentum_12_1"}}
+        config = out / "design_config.json"
+        config.write_text(json.dumps(design))
+        with (mock.patch.object(evaluate, "DESIGN", config),
+              mock.patch.object(evaluate, "REPORTS", out), mock.patch.object(train, "REPORTS", out),
+              mock.patch.object(evaluate.labels, "HORIZONS", (20,)),
+              mock.patch.dict(evaluate.PERIODS, {"design": (2018, 2018)})):
+            result = evaluate.run("design", self.data)
+            self.assertIn("sharpe_gap_vs_equal_weight_members", result["luck"])
+            self.assertIn("costs_x3", result["stress"])
+            self.assertIn("xgboost", result["fitting"][20]["training_ic"])
+            self.assertIn("ensemble", result["models"][20])
+            page = publish.export("design", self.data)
+            self.assertEqual(page["selected"], result["selected"])
+            self.assertEqual(len(page["dates"]), len(page["equity"][page["selected"]]))
+            self.assertTrue(page["trades"])
+
+    def test_training_cli_resumes_and_protects_holdout(self):
+        root = train.CACHE / "cli"
+        root.mkdir(exist_ok=True)
+        marker = root / "marker.json"
+        frozen = root / "frozen.json"
+        with (mock.patch.object(train, "MARKER", marker), mock.patch.object(train, "FROZEN", frozen),
+              mock.patch.object(train, "REPORTS", root), mock.patch.object(train, "HOLDOUT_START", 2018),
+              mock.patch.object(train, "load_rows", return_value=(self.data.rows, self.data.version))):
+            with self.assertRaisesRegex(SystemExit, "freeze"):
+                train.main(["--holdout"])
+            frozen.write_text("{}")
+            with mock.patch.object(models, "fit_fold", side_effect=AssertionError("retrained cached year")):
+                train.main(["--holdout", "--horizons", "20"])
+                with self.assertRaisesRegex(SystemExit, "already run"):
+                    train.main(["--holdout"])
+            self.assertEqual(len(json.loads(marker.read_text())), 1)
 
     def test_stale_predictions_are_refused(self):
         with mock.patch.object(self.data, "version", "other"), self.assertRaises(SystemExit):

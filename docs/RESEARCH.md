@@ -5,8 +5,9 @@ Written by Claude, an AI, which also wrote the code. Every figure comes from the
 
 ## Verdict
 
-- Nothing here beat the NIFTY 50 total return index after charges and tax, on the design years
-  (2018 to 2024) or on the held-back years (2025 to 2026).
+- The chosen ensemble trailed the NIFTY 50 total return index in both periods. In the held-back
+  period the equal-weight benchmark returned 15.5% after costs and tax against 11.7% for the
+  index, a 3.8 percentage point lead. This short period does not establish a persistent advantage.
 - Over 20 days, the horizon the chosen portfolio trades on, five models and their ensemble ranked shares
   no better than one momentum rule on 2018 to 2024: a rank correlation of 0.027 against 0.028.
 - On 2025 to 2026 the models ranked better than momentum, over only 23 non-overlapping periods, and the
