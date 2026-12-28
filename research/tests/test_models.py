@@ -2,8 +2,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 
 from research import dataset, features, labels, models, splits, train
 from research.tests.synthetic import market
@@ -63,6 +65,56 @@ class Training(unittest.TestCase):
         result, records = self.run_one("ridge", rows=broken, trials=1)
         self.assertIsNone(result)
         self.assertTrue(records and all(r["status"] == "failed" and r["error"] for r in records))
+
+
+class SelectionBoundary(unittest.TestCase):
+    def setUp(self):
+        # Dates and outcomes are synthetic; no saved results or market data are used.
+        days = pd.bdate_range("2018-01-01", "2027-01-15")
+        self.rows = pd.DataFrame({"date": days, "symbol": "A", "end_20": days + pd.offsets.BDay(20)})
+
+    def test_held_back_years_share_only_design_validation_folds(self):
+        boundary = pd.Timestamp(train.HOLDOUT_START, 1, 1)
+        first = train.selection_fold(self.rows, 2025, 20)
+        for year in (2026, 2027):
+            later = train.selection_fold(self.rows, year, 20)
+            self.assertGreater(len(later.train), len(first.train))
+            self.assertTrue((self.rows.iloc[later.train].end_20.dt.year < year).all())
+            self.assertEqual(len(later.inner), len(first.inner))
+            self.assertTrue(later.inner)
+            for (a, b), (c, d) in zip(first.inner, later.inner):
+                np.testing.assert_array_equal(a, c)
+                np.testing.assert_array_equal(b, d)
+                self.assertTrue((self.rows.iloc[c].end_20 < boundary).all())
+                self.assertTrue((self.rows.iloc[d].end_20 < boundary).all())
+
+    def test_missing_design_reference_fails_closed(self):
+        rows = self.rows[self.rows.date.dt.year != 2025].reset_index(drop=True)
+        with self.assertRaisesRegex(ValueError, "no pre-holdout validation"):
+            train.selection_fold(rows, 2026, 20)
+        with self.assertRaisesRegex(ValueError, "no rows"):
+            train.selection_fold(rows, 2030, 20)
+
+    def test_old_held_back_cache_is_not_used_for_a_new_search(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            target, facts = out / "h20_2026.parquet", out / "h20_2026.json"
+            self.rows.iloc[:1].to_parquet(target)
+            facts.write_text(json.dumps({"version": "synthetic"}))
+
+            def fit(rows, fold, name, horizon, trials, log_path, **kwargs):
+                for _, valid in fold.inner:
+                    self.assertTrue((rows.iloc[valid].end_20 < pd.Timestamp("2025-01-01")).all())
+                return {"test_scores": np.zeros(len(fold.test)), "params": {}, "inner_ic": [0.1],
+                        "trial_ics": [0.1]}
+
+            with (patch.object(models, "fit_fold", side_effect=fit) as search,
+                  patch.object(train, "per_stock", side_effect=lambda rows, fold, *args: (np.zeros(len(fold.test)), 0.1))):
+                train.run_year(self.rows, 2026, 20, "synthetic", out, out / "log", families=["ridge"])
+                search.assert_called_once()
+            self.assertEqual(json.loads(facts.read_text())["selection_cutoff_year"], 2025)
+            with patch.object(models, "fit_fold", side_effect=AssertionError("unexpected search")):
+                train.run_year(self.rows, 2026, 20, "synthetic", out, out / "log", families=["ridge"])
 
 
 class PerShare(unittest.TestCase):

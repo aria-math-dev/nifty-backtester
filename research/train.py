@@ -28,7 +28,7 @@ log = logging.getLogger("research.train")
 
 def code_version():
     digest = hashlib.sha256()
-    for name in ("features.py", "labels.py", "dataset.py", "splits.py", "models.py"):
+    for name in ("features.py", "labels.py", "dataset.py", "splits.py", "models.py", "train.py"):
         digest.update((ROOT / name).read_bytes())
     return digest.hexdigest()[:10]
 
@@ -81,20 +81,41 @@ def per_stock(rows, fold, horizon, log_path, version):
     return predict(best, fold.train, fold.test), scores[best]
 
 
+def selection_fold(rows, year, horizon):
+    """Keep all hyperparameter selection within the design period.
+
+    A later year's final fit can learn from outcomes that were already known at its
+    start, but its validation folds (including early stopping and calibration) are
+    fixed to those available before the first held-back year.
+    """
+    folds = splits.walk_forward(rows, years=[year], horizon=horizon)
+    if not folds:
+        raise ValueError(f"no rows for test year {year}")
+    fold = folds[0]
+    if year > HOLDOUT_START:
+        reference = splits.walk_forward(rows, years=[HOLDOUT_START], horizon=horizon)
+        if not reference or not reference[0].inner:
+            raise ValueError("no pre-holdout validation folds; refusing to search on held-back years")
+        fold.inner = reference[0].inner
+    return fold
+
+
 def run_year(rows, year, horizon, version, out_dir, log_path, families=None):
     """Train every family for one test year and save its predictions and facts."""
     target = out_dir / f"h{horizon}_{year}.parquet"
     facts_file = target.with_suffix(".json")
     if target.is_file() and facts_file.is_file():
         try:
-            if json.loads(facts_file.read_text()).get("version") == version:
+            facts = json.loads(facts_file.read_text())
+            if (facts.get("version") == version and
+                    (year <= HOLDOUT_START or facts.get("selection_cutoff_year") == HOLDOUT_START)):
                 return
         except json.JSONDecodeError:
             log.warning("Rebuilding incomplete prediction metadata for %s", target.name)
-    fold = splits.walk_forward(rows, years=[year], horizon=horizon)[0]
+    fold = selection_fold(rows, year, horizon)
     out = rows.iloc[fold.test][["date", "symbol"]].reset_index(drop=True)
     facts = {"version": version, "year": year, "horizon": horizon, "train_rows": len(fold.train),
-             "test_rows": len(fold.test), "models": {}}
+             "test_rows": len(fold.test), "selection_cutoff_year": min(year, HOLDOUT_START), "models": {}}
     for name in families or models.FAMILIES:
         result = models.fit_fold(rows, fold, name, horizon, models.FAMILIES[name][3], log_path,
                                  version=version, explain=name in ("logistic", "lightgbm"))

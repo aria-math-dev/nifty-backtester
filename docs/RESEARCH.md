@@ -237,6 +237,22 @@ Charges are in `research/config/costs_india.csv`, each with a date and a source.
 not checked facts: no brokerage, a 5 basis point half spread, the size of the price impact, the
 depository charge and a 31.2% dividend tax rate.
 
+### Selection boundary for future runs
+
+The saved reports are the output of the original chronological walk-forward protocol, which
+allowed a later year's validation to use earlier years, including earlier held-back years.
+They have not been regenerated and are not evidence of a strictly frozen parameter search.
+
+For new training, the parameter search, early stopping, probability calibration and ensemble
+membership selection use only the inner folds available before 2025. Later annual final
+fits may still learn from outcomes known by the start of their own year; those outcomes
+cannot choose the settings. A missing design reference stops the search. New prediction
+metadata records the selection cutoff, and the training code is included in the version
+fingerprint so the historical and revised protocols cannot share a cache silently.
+The existing paper record and its already saved annual settings remain unchanged;
+this rule applies to newly searched settings. Reproducing the archived reports requires
+the original code version. No new held-back performance figures have been measured.
+
 ### Paper trading
 
 The [live paper run](DEPLOYMENT.md#ensemble-paper-run) uses the ensemble. Single-model experiments use separate records.

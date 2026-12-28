@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -32,6 +33,38 @@ class CarriedIndex(unittest.TestCase):
             bench = pd.DataFrame({"tri": [200., np.nan], "index_close": [invalid, 101.]})
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "price index anchor"):
                 paper.carry_index(bench)
+
+
+class AnnualSettings(unittest.TestCase):
+    def test_existing_year_settings_are_not_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "models.json"
+            known = {"2026": {"params": {"ridge": {"alpha": 1}}, "searched_on_data": "legacy"}}
+            path.write_text(json.dumps(known))
+            before = path.read_bytes()
+            with mock.patch.object(train, "run_year", side_effect=AssertionError("existing settings retuned")):
+                self.assertEqual(paper.year_settings(None, folder, 2026), known["2026"]["params"])
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_new_single_model_settings_use_only_design_validation(self):
+        days = pd.bdate_range("2018-01-01", "2027-01-15")
+        data = SimpleNamespace(rows=pd.DataFrame({"date": days, "end_20": days + pd.offsets.BDay(20)}),
+                               version="synthetic")
+
+        def fit(rows, fold, *args, **kwargs):
+            self.assertTrue(fold.inner)
+            for _, valid in fold.inner:
+                self.assertTrue((rows.iloc[valid].end_20 < pd.Timestamp("2025-01-01")).all())
+            return {"params": {"max_depth": 3}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with mock.patch.object(models, "fit_fold", side_effect=fit):
+                params = paper.year_settings(data, folder, 2027, model="xgboost")
+            self.assertEqual(params, {"xgboost": {"max_depth": 3}})
+            facts = json.loads((folder / "models.json").read_text())
+            self.assertEqual(facts["2027"]["selection_cutoff_year"], 2025)
 
 
 @unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")

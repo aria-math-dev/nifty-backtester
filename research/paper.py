@@ -58,19 +58,20 @@ def broken_at(lines):
 
 
 def year_settings(data, folder, year, model="ensemble"):
-    """Each model's settings for one year: searched when the year begins, then kept."""
+    """Keep existing settings; a new search is confined to the design-period validation folds."""
     path = folder / "models.json"
     known = json.loads(path.read_text()) if path.exists() else {}
     if str(year) not in known:
         if model != "ensemble":
             if model not in models.RANKERS:
                 raise ValueError(f"unknown ranking model {model}")
-            fold = splits.walk_forward(data.rows, years=[year], horizon=HORIZON)[0]
+            fold = train.selection_fold(data.rows, year, HORIZON)
             fit = models.fit_fold(data.rows, fold, model, HORIZON, models.FAMILIES[model][3],
                                   folder / "experiments.jsonl", version=data.version)
             if fit is None:
                 raise ValueError(f"{model} failed validation, no signal written")
-            known[str(year)] = {"params": {model: fit["params"]}, "searched_on_data": data.version}
+            known[str(year)] = {"params": {model: fit["params"]}, "searched_on_data": data.version,
+                                "selection_cutoff_year": min(year, train.HOLDOUT_START)}
             path.write_text(json.dumps(known, indent=1, allow_nan=False) + "\n")
             return known[str(year)]["params"]
         out = train.CACHE / "predictions"
@@ -82,7 +83,8 @@ def year_settings(data, folder, year, model="ensemble"):
             raise ValueError("all ranking models failed validation")
         useful = {m: f["params"] for m, f in ran.items() if np.mean(f["inner_ic"]) > 0}
         known[str(year)] = {"params": useful or {m: f["params"] for m, f in ran.items()},
-                            "searched_on_data": data.version}
+                            "searched_on_data": data.version,
+                            "selection_cutoff_year": min(year, train.HOLDOUT_START)}
         path.write_text(json.dumps(known, indent=1) + "\n")
     params = known[str(year)]["params"]
     if model != "ensemble" and set(params) != {model}:
