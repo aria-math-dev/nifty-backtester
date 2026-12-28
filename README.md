@@ -30,6 +30,12 @@ slippage, cash at 6.5%, dividends assumed at 1.3%.
 Full report: [results.txt](../../blob/results/results.txt). Live page: https://aria-math-dev.github.io/nifty-backtester/
 Signals are logged every weekday in [forward.csv](../../blob/results/forward.csv).
 
+## Research platform
+
+A second part of the repository trains ranking models on the NIFTY 50 members, builds portfolios from
+their scores and simulates them with Indian charges and tax. It did not beat the index either.
+[docs/RESEARCH.md](docs/RESEARCH.md) has the results, how to run it and what it cannot claim.
+
 ## Run
 
 ```sh

@@ -1,0 +1,123 @@
+"""End to end on a made-up market: train one year, build the portfolio, simulate it, describe it."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+
+from research import evaluate, models, train
+from research.tests.synthetic import market
+
+
+@unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")
+class Pipeline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cache = Path(cls.tmp.name)
+        panel, bench = market(days=1100, symbols=tuple(f"S{i}" for i in range(8)))
+        panel.to_parquet(cache / "panel.parquet")
+        bench.to_parquet(cache / "benchmarks.parquet")
+        (cache / "dataset.json").write_text(json.dumps({"version": "synthetic"}))
+        sectors = dict.fromkeys(panel["symbol"].unique(), "x")
+        quick = {name: (*family[:3], 1) for name, family in models.FAMILIES.items()}  # this checks the wiring
+        cls.patches = [mock.patch.object(module, name, value) for module, name, value in (
+            (train, "CACHE", cache), (evaluate, "CACHE", cache), (evaluate, "SIM", cache / "sim"),
+            (models, "FAMILIES", quick), (models, "ROUNDS", 40))]
+        for patch in cls.patches:
+            patch.start()
+        rows, version = train.load_rows(cache)
+        (cache / "predictions").mkdir()
+        train.run_year(rows, 2018, 20, version, cache / "predictions", cache / "experiments.jsonl")
+        cls.data = evaluate.Data(cache)
+        cls.data.sectors = sectors
+
+    @classmethod
+    def tearDownClass(cls):
+        for patch in cls.patches:
+            patch.stop()
+        cls.tmp.cleanup()
+
+    def test_from_predictions_to_a_scored_portfolio(self):
+        design = json.loads(evaluate.DESIGN.read_text())
+        config = {**design["primary"], "top": 3, "max_weight": 0.5, "max_sector": 1.0, "max_corr": 1.01}
+        targets = evaluate.config_targets(self.data, config, [2018], {})
+        self.assertTrue((targets.groupby("date")["weight"].sum() <= 1 + 1e-9).all())
+        equity, trades, summary = evaluate.simulate(self.data.prices_file(), targets, "2018-01-01", "2018-12-31")
+        first_order = trades["date"].min()
+        self.assertGreater(first_order, targets["date"].min())  # never on the day the score was made
+        row = evaluate.describe(self.data, equity["equity"], summary)
+        self.assertGreater(row["costs"], 0)
+        self.assertLessEqual(row["sharpe_low"], row["sharpe_high"])
+
+    def test_benchmarks_cover_the_same_days(self):
+        dates = self.data.index.index[self.data.index.index.year == 2018]
+        strategy = self.data.tri.reindex(dates)
+        with mock.patch.object(self.data, "index", self.data.index.drop(dates[0])):  # the source skips days
+            curves, _, _ = evaluate.benchmarks(self.data, self.data.prices_file(), dates, risk_like=strategy)
+        rules = ("buy_and_hold", "sma_50_200", "momentum_126", "walk_forward", "fixed_mix")
+        expected = ["nifty50_price", "nifty50_tri", "cash_repo", "equal_weight_members", "risk_matched_passive",
+                    *[f"index_{rule}" for rule in rules], *[f"index_tr_{rule}" for rule in rules]]
+        self.assertEqual(sorted(curves), sorted(expected))
+        for name in expected:
+            self.assertEqual(curves[name].notna().sum(), len(dates), name)
+        growth = {name: curves[name].iloc[-1] / curves[name].iloc[0] for name in expected}
+        self.assertAlmostEqual(growth["index_buy_and_hold"], growth["nifty50_price"], delta=0.05)
+
+    def test_old_rules_on_total_return_collect_the_dividends(self):
+        dates = self.data.index.index[self.data.index.index.year == 2018]
+        with_dividends = self.data.tri * 1.0001 ** np.arange(len(self.data.tri))  # a steady payout
+        with mock.patch.object(self.data, "tri", with_dividends):
+            curves, _, _ = evaluate.benchmarks(self.data, self.data.prices_file(), dates)
+        growth = {name: curves[name].iloc[-1] / curves[name].iloc[0] for name in curves}
+        self.assertGreater(growth["index_tr_buy_and_hold"], growth["index_buy_and_hold"] * 1.015)
+
+    def test_old_rules_are_compared_before_their_closing_sale(self):
+        dates = self.data.index.index[self.data.index.index.year == 2018]
+        booming = self.data.tri * 1.001 ** np.arange(len(self.data.tri))  # enough gain to be taxed
+        with mock.patch.object(self.data, "tri", booming):
+            curves, _, sold = evaluate.benchmarks(self.data, self.data.prices_file(), dates)
+        held = curves["index_tr_buy_and_hold"]
+        last_move = booming.reindex(dates).pct_change().iloc[-1]
+        self.assertAlmostEqual(held.pct_change().iloc[-1], last_move, delta=0.005)  # no tax taken on the day
+        self.assertLess(sold["index_tr_buy_and_hold"], held.iloc[-1] - 0.01)  # and taken when sold
+
+    def test_tax_if_sold_takes_only_the_gain_above_the_exemption(self):
+        dates = pd.bdate_range("2024-08-01", periods=2)
+        double = pd.Series([100.0, 200.0], index=dates)
+        # a 10 lakh gain: 12.5% of the part above 1.25 lakh, plus 4% cess
+        self.assertAlmostEqual(evaluate.value_if_sold(double, 1_000_000),
+                               2_000_000 - (1_000_000 - 125_000) * 0.125 * 1.04)
+        self.assertAlmostEqual(evaluate.value_if_sold(double.iloc[::-1].set_axis(dates), 1_000_000), 500_000)
+
+    def test_fall_risk_is_scored_inside_each_day(self):
+        dates = pd.to_datetime(["2020-01-01"] * 2 + ["2021-01-01"] * 2)
+        truth = np.array([0.0, 1.0, 0.0, 1.0])
+        chance = np.array([0.7, 0.9, 0.1, 0.3])  # ranks right both days, but the second model runs lower
+        self.assertEqual(evaluate.daily_auc(dates, truth, chance).mean(), 1.0)
+
+    def test_cash_is_the_yardstick_so_it_has_no_sharpe_of_its_own(self):
+        dates = self.data.index.index[self.data.index.index.year == 2018]
+        rate = pd.Series(np.where(dates < dates[120], 0.065, 0.055), index=dates)  # a rate cut
+        with mock.patch.object(self.data, "rate", rate):
+            row = evaluate.describe(self.data, (1 + rate.shift(1).fillna(0) / 252).cumprod(), cash=True)
+        self.assertEqual((row["sharpe"], row["sharpe_low"], row["sharpe_high"]), (0.0, 0.0, 0.0))
+
+    def test_reports_are_json_any_program_can_read(self):
+        text = evaluate.to_json({"a": [np.inf, np.float32("nan"), np.float64(1.5), 2], "b": {2018: float("nan")}})
+
+        def refuse(name):
+            raise AssertionError(name)
+
+        self.assertEqual(json.loads(text, parse_constant=refuse), {"a": [None, None, 1.5, 2], "b": {"2018": None}})
+
+    def test_stale_predictions_are_refused(self):
+        with mock.patch.object(self.data, "version", "other"), self.assertRaises(SystemExit):
+            evaluate.predictions(self.data, 20, [2018])
+
+
+if __name__ == "__main__":
+    unittest.main()

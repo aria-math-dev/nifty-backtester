@@ -1,0 +1,100 @@
+name: paper trading record
+# Virtual money only: no broker and no orders. Each weekday it logs one signal from that day's data
+# and keeps the record on its own branch, where only new lines may be added.
+on:
+  schedule:
+    - cron: "43 14 * * 1-5"  # 20:13 IST on weekdays, after the exchange has published the day
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: paper-record
+jobs:
+  record:  # runs downloaded packages, so its token can only read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r requirements-research.txt
+      - run: cmake -S . -B build && cmake --build build -j
+      - name: Start from the record on its own branch
+        shell: bash
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}"
+          # Exit code 2 means there is no such branch. Any other failure must not look like that.
+          rc=0; git ls-remote --exit-code --heads "$url" paper >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git clone -q --depth 1 --branch paper "$url" kept
+            rm -rf research/paper
+            cp -r kept/paper research/paper
+          elif [ "$rc" != 2 ]; then
+            exit "$rc"
+          fi
+      - run: python -m research.get_data --latest
+      - run: python -m research.paper
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: paper
+          path: research/paper
+
+  publish:  # holds the write token and installs nothing
+    needs: record
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: paper
+          path: record
+      - name: Add the new signal to the paper branch
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          rc=0; git ls-remote --exit-code --heads "$url" paper >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git clone -q --depth 1 --branch paper "$url" publish
+          elif [ "$rc" = 2 ]; then
+            git init -q -b paper publish
+            git -C publish remote add origin "$url"
+          else
+            exit "$rc"
+          fi
+          # Only new lines may be added: the old log has to be the start of the new one.
+          if [ -f publish/paper/log.jsonl ]; then
+            head -c "$(stat -c %s publish/paper/log.jsonl)" record/log.jsonl | cmp - publish/paper/log.jsonl
+          fi
+          mkdir -p publish/paper
+          cp record/* publish/paper/
+          cd publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add paper
+          git diff --cached --quiet || git commit -qm "Paper record"
+          git push -q origin paper
+
+  alert:  # one open issue is enough to say the record has stopped
+    needs: [record, publish]
+    if: failure()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Paper record failed"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq length)
+          [ "$open" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            --body "Opened automatically by the paper-trading job. The record was not changed. Log: $RUN"

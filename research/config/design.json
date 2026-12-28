@@ -1,0 +1,34 @@
+{
+  "declared": "2026-12-27, before any portfolio was simulated",
+  "selection_rule": "highest Sharpe ratio over the repo rate, after costs and capital gains tax, 2018-2024",
+  "holdout_start": "2025-01-01",
+  "capital": 1000000,
+  "primary": {
+    "model": "ensemble", "horizon": 20, "scheme": "inverse_vol", "top": 10, "max_weight": 0.15,
+    "max_sector": 0.3, "max_corr": 0.85, "vol_target": null, "drawdown_limit": 0, "turnover_limit": 1.0,
+    "regime": null, "downside_filter": false
+  },
+  "variants": {
+    "equal_weight": {"scheme": "equal"},
+    "risk_parity": {"scheme": "risk_parity"},
+    "min_variance": {"scheme": "min_variance"},
+    "mean_variance": {"scheme": "mean_variance"},
+    "vol_target_15": {"vol_target": 0.15},
+    "drawdown_control": {"drawdown_limit": 0.15},
+    "turnover_limit_30": {"turnover_limit": 0.3},
+    "regime_rules": {"regime": "rules"},
+    "regime_hmm": {"regime": "hmm"},
+    "downside_filter": {"downside_filter": true},
+    "top_15": {"top": 15},
+    "top_20": {"top": 20},
+    "horizon_5": {"horizon": 5},
+    "horizon_10": {"horizon": 10},
+    "model_ridge": {"model": "ridge"},
+    "model_logistic": {"model": "logistic"},
+    "model_forest": {"model": "forest"},
+    "model_xgboost": {"model": "xgboost"},
+    "model_lightgbm": {"model": "lightgbm"},
+    "model_per_stock": {"model": "per_stock"},
+    "rule_momentum": {"model": "momentum_12_1"}
+  }
+}

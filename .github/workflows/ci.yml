@@ -52,3 +52,19 @@ jobs:
             -Iinclude tests/fuzz_csv.cpp src/csv.cpp -o fuzz
           mkdir corpus && head -20 data/sample.csv > corpus/seed.csv
           ./fuzz -max_total_time=30 -max_len=600 corpus
+
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r requirements-research.txt
+      # the paper record's tests replay accounts through the C++ simulator
+      - run: cmake -S . -B build && cmake --build build -j
+      # made-up data only: nothing is downloaded from the market sources
+      - run: python -m unittest discover -s research/tests -t .

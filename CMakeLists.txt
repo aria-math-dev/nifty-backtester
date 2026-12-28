@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/walk_forward.cpp
-            src/app.cpp src/report.cpp)
+            src/app.cpp src/report.cpp src/portfolio.cpp)
 target_include_directories(bt PUBLIC include)
 # no fused multiply-add: results must not depend on the machine, and a * s - a * s must be zero
 target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic -ffp-contract=off)
@@ -26,10 +26,17 @@ endif()
 add_executable(backtester src/main.cpp)
 target_link_libraries(backtester PRIVATE bt)
 
+# the multi-share simulator, driven by target weights from the research code
+add_executable(portfolio src/portfolio_main.cpp)
+target_link_libraries(portfolio PRIVATE bt)
+
 enable_testing()
 add_executable(tests tests/tests.cpp)
 target_link_libraries(tests PRIVATE bt)
 add_test(NAME tests COMMAND tests)
+add_executable(portfolio_tests tests/portfolio_tests.cpp)
+target_link_libraries(portfolio_tests PRIVATE bt)
+add_test(NAME portfolio COMMAND portfolio_tests)
 
 # the Python and Node checks run from ctest too, where the tools for them are installed
 find_package(Python3 COMPONENTS Interpreter)

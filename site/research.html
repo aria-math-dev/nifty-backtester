@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can a trained model beat the NIFTY 50?</title>
+<meta name="description" content="Model portfolios of NIFTY 50 shares, tested after costs and tax, then followed on paper.">
+<style>
+  :root {
+    --page: #ffffff; --ink: #111111; --muted: #5f5f5f; --grid: #e4e4e4; --rule: #111111;
+    --s1: #d14b12; --s2: #0a7f9e; --s3: #9a6b00; --s4: #a62c7a;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
+      --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page: #121212; --ink: #ececec; --muted: #a0a0a0; --grid: #2e2e2e; --rule: #ececec;
+    --s1: #e8692f; --s2: #2a9fc0; --s3: #b88a1c; --s4: #d455a4;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 16px/1.55 Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+         font-variant-numeric: slashed-zero; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: clamp(26px, 4.4vw, 40px); line-height: 1.14; margin: 8px 0 12px; text-wrap: balance; }
+  h2 { font-size: 22px; margin: 52px 0 4px; padding-top: 10px; border-top: 2px solid var(--rule); }
+  h3 { font-size: 17px; margin: 30px 0 4px; }
+  p, li { max-width: 68ch; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  #verdict { font-size: 19px; }
+  .top { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
+  .top, .controls, .legend, table, svg text, .tip, button, .bars {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  button { font: inherit; font-size: 13px; color: inherit; background: none; border: 0; padding: 2px 0;
+           cursor: pointer; min-width: 24px; min-height: 24px; }
+  :focus-visible { outline: 2px solid var(--s2); outline-offset: 3px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; margin: 10px 0; }
+  .group { display: flex; flex-wrap: wrap; gap: 14px; }
+  .group button { border-bottom: 2px solid transparent; }
+  .group button[aria-pressed="true"] { border-bottom-color: var(--ink); font-weight: 600; }
+  .download { text-decoration: underline; color: var(--muted); }
+  .chart { position: relative; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 13px; margin: 4px 0 6px; }
+  .key { display: inline-block; width: 18px; vertical-align: middle; margin-right: 6px; border-top: 3px solid; }
+  .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+  svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; user-select: none; }
+  svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums slashed-zero; }
+  .tip { position: absolute; pointer-events: none; background: var(--page); border: 1px solid var(--rule);
+         padding: 6px 10px; font-size: 13px; white-space: nowrap; display: none; z-index: 2;
+         font-variant-numeric: tabular-nums slashed-zero; }
+  .scroll { overflow-x: auto; }
+  .tall { max-height: 360px; overflow: auto; }
+  table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums slashed-zero; min-width: 100%; }
+  th, td { text-align: right; padding: 6px 0 6px 14px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  thead th { color: var(--muted); font-weight: 400; border-bottom-color: var(--rule); }
+  tbody th { font-weight: 400; }
+  .sticky tr > :first-child { position: sticky; left: 0; background: var(--page); padding-right: 8px; }
+  tr.chosen > * { font-weight: 700; }
+  td.cell { text-align: center; padding: 5px 4px; border: 2px solid var(--page); }
+  .bars { font-size: 13px; }
+  .bar { display: grid; grid-template-columns: 148px 1fr 56px; gap: 8px; align-items: center; margin: 2px 0; }
+  .bar i { display: block; height: 9px; border-radius: 0 3px 3px 0; min-width: 1px; }
+  .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .group-name { margin: 12px 0 2px; font-weight: 600; }
+  footer { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+  .failed #verdict { color: var(--s1); }
+  @media (max-width: 559px) {
+    .bar { grid-template-columns: 104px 1fr 48px; }
+    .sticky tr > :first-child { white-space: normal; max-width: 140px; min-width: 120px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="./">Simple timing rules, updated daily</a>
+    <button type="button" id="theme" aria-pressed="false">Dark</button></div>
+  <h1>Can a trained model beat the NIFTY 50?</h1>
+  <p id="verdict">The figures on this page need JavaScript.</p>
+  <p id="chosenOn" class="muted"></p>
+  <p class="muted">Portfolios of 10 NIFTY 50 shares (15 or 20 in two of the variants), picked from the index
+  members of each date and rebalanced every few weeks, with charges, slippage and capital gains tax. Three kinds of evidence, kept
+  apart: years the strategy was chosen on, years held back and run once, and a paper record written before
+  each market open.</p>
+
+  <h2>Backtests</h2>
+  <div class="controls">
+    <div class="group" id="periods" role="group" aria-label="Period"></div>
+  </div>
+  <p id="periodNote" class="muted"></p>
+  <h3>Value of ₹10 lakh</h3>
+  <div class="chart" id="equity"></div>
+  <p><button type="button" class="download" data-csv="equity">Download these values</button>
+  <span class="muted">The total return index is not drawn, because its publisher does not allow it to be
+  passed on; the table below gives its figures.</span></p>
+  <h3>Fall from the previous peak</h3>
+  <div class="chart" id="drawdown"></div>
+  <h3>Over the year to each date</h3>
+  <div class="controls"><div class="group" id="rollingKind" role="group" aria-label="Rolling figure"></div></div>
+  <div class="chart" id="rolling"></div>
+
+  <h3>Every strategy that was run, best Sharpe ratio first</h3>
+  <p class="muted">The Sharpe ratio is return above the repo rate per unit of swing. Its range is where 95 in
+  100 resamples of the same days put it; ranges that take in zero cannot be told from no skill. The table
+  scrolls sideways for the other figures.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="All strategies"><table id="strategies" class="sticky"></table></div>
+  <p><button type="button" class="download" data-csv="strategies">Download the table</button></p>
+  <h3>Is it more than luck?</h3>
+  <ul id="luck"></ul>
+  <h3>The chosen portfolio under harsher assumptions</h3>
+  <div class="scroll" tabindex="0" role="region" aria-label="Stress tests"><table id="stress"></table></div>
+
+  <h3>The chosen portfolio, month by month</h3>
+  <div class="scroll" tabindex="0" role="region" aria-label="Monthly returns"><table id="monthly"></table></div>
+  <h3>How alike the monthly returns were</h3>
+  <p class="muted">1 means two series rose and fell together; 0 means no connection.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Correlation"><table id="correlation"></table></div>
+  <h3>Market regimes</h3>
+  <p class="muted">Bull: above the 200-day average and up more than 2% over six months. Bear: below it and down
+  more than 2%. Sideways: everything else. Read from the NIFTY 50 price index using only past closes.</p>
+  <div class="chart" id="regimes"></div>
+  <h3>Target weight by sector at each rebalance</h3>
+  <p class="muted">Darker is a larger share. Sectors were assigned by hand.</p>
+  <div class="chart" id="allocation"></div>
+
+  <h3>How well the models ranked shares</h3>
+  <div class="controls"><div class="group" id="horizons" role="group" aria-label="Forecast horizon"></div></div>
+  <p class="muted">The rank correlation between a day's scores and what each share did next, averaged over days
+  the model had not seen. 0 is no skill. The range allows for overlapping days.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Model rankings"><table id="models" class="sticky"></table></div>
+  <ul id="probabilities"></ul>
+  <h3>Training, validation and unseen days</h3>
+  <p class="muted" id="fitNote"></p>
+  <div id="fit" class="bars"></div>
+  <h3>Inputs the models leaned on</h3>
+  <p class="muted">How much ranking skill fell when one input was shuffled, averaged over the years.</p>
+  <div id="importance" class="bars"></div>
+  <h3>Did "likely to beat the index" mean anything?</h3>
+  <p class="muted">If the probabilities were right, the points would sit on the diagonal.</p>
+  <div class="chart" id="calibration"></div>
+
+  <h3>Trades of the chosen portfolio</h3>
+  <p class="muted" id="tradeCount"></p>
+  <div class="scroll tall" tabindex="0" role="region" aria-label="Trades"><table id="trades"></table></div>
+  <p><button type="button" class="download" data-csv="trades">Download every trade</button></p>
+
+  <h2>Forward record, on paper</h2>
+  <p id="paperIntro" class="muted"></p>
+  <div id="paper">
+    <div class="scroll" tabindex="0" role="region" aria-label="Paper accounts"><table id="accounts"></table></div>
+    <div class="chart" id="paperEquity"></div>
+    <p><button type="button" class="download" data-csv="paper">Download the daily values</button></p>
+    <h3 id="holdingsTitle"></h3>
+    <div class="scroll"><table id="holdings"></table></div>
+    <h3>Orders for the next open</h3>
+    <div id="orders"></div>
+    <h3>Index members on the last signal date</h3>
+    <p class="muted">Score is the model ensemble's rank from 0 to 1. It is a ranking, not a forecast of return.</p>
+    <div class="scroll tall" tabindex="0" role="region" aria-label="Members"><table id="stocks" class="sticky"></table></div>
+    <p><button type="button" class="download" data-csv="stocks">Download this table</button></p>
+    <h3>How the chosen account's shares move together</h3>
+    <p class="muted">Correlation of daily returns over the past year.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Correlation of holdings"><table id="held"></table></div>
+    <h3>Is anything drifting?</h3>
+    <ul id="drift"></ul>
+  </div>
+
+  <h2>What this does not show</h2>
+  <ul>
+    <li>2025 onwards was held back from choosing, but it was not unseen: the repository's earlier rules had
+      already been looked at on those years. Only the forward record is new data.</li>
+    <li>Charges, slippage and the dividend tax rate are stated assumptions. A real order moves the price.</li>
+    <li>Prices come from public copies of exchange and index data, for research only. Rights issues and
+      demergers are approximated, and some days are missing at the source.</li>
+    <li>Sectors were assigned by hand, and there are no point-in-time company accounts or news.</li>
+    <li>Nothing here is investment advice, and past results do not say what comes next.</li>
+  </ul>
+  <footer><p>Built from the committed reports. <a href="https://github.com/aria-math-dev/nifty-backtester">Source and method</a></p></footer>
+</main>
+
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+(() => {
+"use strict";
+const root = document.documentElement;
+const $ = id => document.getElementById(id);
+const DATA = JSON.parse($("data").textContent);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const NAMES = {
+  turnover_limit_30: "ML ensemble, turnover capped", primary: "ML ensemble", rule_momentum: "12-month momentum",
+  equal_weight_members: "All members, equal weight", nifty50_price: "NIFTY 50 price index",
+  nifty50_tri: "NIFTY 50 total return index", cash_repo: "Cash at the repo rate", equal_weight: "ML, equal weights",
+  risk_parity: "ML, risk parity", min_variance: "ML, minimum variance", mean_variance: "ML, mean-variance",
+  vol_target_15: "ML, 15% volatility target", drawdown_control: "ML, drawdown control",
+  regime_rules: "ML, halved in bear markets", regime_hmm: "ML, halved when turbulent",
+  downside_filter: "ML, avoiding likely fallers", top_15: "ML, 15 shares", top_20: "ML, 20 shares",
+  horizon_5: "ML, 5-day forecasts", horizon_10: "ML, 10-day forecasts", model_ridge: "Ridge alone",
+  model_logistic: "Logistic alone", model_forest: "Random forest alone", model_xgboost: "XGBoost alone",
+  model_lightgbm: "LightGBM alone", model_per_stock: "One model per share",
+  index_buy_and_hold: "Hold the index (price)", index_sma_50_200: "Old 50/200 average rule (price)",
+  index_momentum_126: "Old 6-month momentum rule (price)", index_walk_forward: "Old walk-forward rule (price)",
+  index_fixed_mix: "Old fixed mix (price)", index_tr_buy_and_hold: "Hold the index, with dividends",
+  index_tr_sma_50_200: "Old 50/200 average rule, with dividends",
+  index_tr_momentum_126: "Old 6-month momentum rule, with dividends",
+  index_tr_walk_forward: "Old walk-forward rule, with dividends", index_tr_fixed_mix: "Old fixed mix, with dividends",
+  risk_matched_passive: "Index and cash, same swing", ridge: "Ridge", logistic: "Logistic", forest: "Random forest",
+  xgboost: "XGBoost", lightgbm: "LightGBM", per_stock: "One per share", ensemble: "Ensemble",
+  momentum_12_1: "12-month momentum, no model"};
+const name = key => NAMES[key] || key.replaceAll("_", " ");
+const pct = (x, d = 1) => x === null || x === undefined ? "—" : (100 * x).toFixed(d) + "%";
+const num = (x, d = 2) => x === null || x === undefined ? "—" : (Math.abs(x) < 0.5 / 10 ** d ? 0 : x).toFixed(d);
+const rupees = x => x === null || x === undefined ? "—" : "₹" + Math.round(x).toLocaleString("en-IN");
+const niceDate = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB",
+  { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function el(tag, props = {}, parent) {
+  const node = Object.assign(document.createElement(tag), props);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+// a table from a header row and body rows; a cell is text, or [text, props]
+function table(node, head, body) {
+  node.replaceChildren();
+  const top = el("tr", {}, el("thead", {}, node));
+  head.forEach(h => el("th", { scope: "col", textContent: h }, top));
+  const lower = el("tbody", {}, node);
+  for (const row of body) {
+    const tr = el("tr", row.className ? { className: row.className } : {}, lower);
+    (row.cells || row).forEach((cell, i) => {
+      const [text, props] = Array.isArray(cell) ? cell : [cell, {}];
+      const td = el(i ? "td" : "th", { textContent: text, ...props }, tr);
+      if (!i) td.scope = "row";
+    });
+  }
+}
+const tint = (color, share) => `color-mix(in srgb, var(${color}) ${Math.round(70 * Math.min(1, Math.max(0, share)))}%, var(--page))`;
+
+const STYLE = {
+  primary: { color: "var(--s4)" }, rule_momentum: { color: "var(--s3)" }, equal_weight_members: { color: "var(--s2)" },
+  nifty50_price: { color: "var(--ink)" }, cash_repo: { color: "var(--muted)", dashed: true } };
+const styled = (key, chosen) => key === chosen ? { color: "var(--s1)", width: 2.6 } : { width: 1.5, ...STYLE[key] };
+
+function legend(box, series) {
+  const row = el("div", { className: "legend" }, box);
+  for (const s of series) {
+    const item = el("span", {}, row);
+    el("i", { className: "key" }, item).style.borderTop = `3px ${s.dashed ? "dashed" : "solid"} ${s.color}`;
+    item.append(s.name);
+  }
+}
+
+function ticks(lo, hi, count) {
+  const raw = (hi - lo || 1) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(6));
+  return out;
+}
+function yearTicks(dates, width) {
+  const out = [];
+  const short = dates.length < 600;
+  for (let i = 1; i < dates.length; i++) {
+    const now = dates[i].slice(0, short ? 7 : 4), before = dates[i - 1].slice(0, short ? 7 : 4);
+    if (now !== before) out.push({ i, text: short ? MONTHS[+now.slice(5) - 1] + " " + now.slice(2, 4) : now });
+  }
+  const every = Math.max(1, Math.ceil(out.length / Math.max(2, Math.floor(width / 72))));
+  return out.filter((_, k) => k % every === 0);
+}
+
+function lineChart(box, dates, series, format, height = 280) {
+  box.replaceChildren();
+  legend(box, series);
+  const width = box.clientWidth || 880, m = { l: 62, r: 8, t: 8, b: 22 };
+  const chart = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", tabindex: 0,
+    "aria-label": `${series.map(s => s.name).join(", ")}, ${dates[0]} to ${dates[dates.length - 1]}` }, box);
+  chart.style.height = height + "px";
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const v of s.values) if (v !== null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (hi === lo) hi = lo + 1;
+  const x = i => m.l + (width - m.l - m.r) * (dates.length > 1 ? i / (dates.length - 1) : 0.5);
+  const y = v => m.t + (height - m.t - m.b) * (hi - v) / (hi - lo);
+  for (const t of ticks(lo, hi, 5)) {
+    svg("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: "var(--grid)" }, chart);
+    svg("text", { x: 0, y: y(t) + 4 }, chart).textContent = format(t);
+  }
+  for (const t of yearTicks(dates, width - m.l)) svg("text", { x: x(t.i), y: height - 4, "text-anchor": "middle" }, chart).textContent = t.text;
+  for (const s of [...series].reverse()) {  // the first series is drawn on top
+    let pen = false;
+    const d = s.values.map((v, i) => {
+      if (v === null) { pen = false; return ""; }
+      const step = (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+      pen = true;
+      return step;
+    }).join("");
+    const path = { d, fill: "none", stroke: s.color, "stroke-width": s.width || 1.5, "stroke-linejoin": "round" };
+    if (s.dashed) path["stroke-dasharray"] = "5 3";
+    svg("path", path, chart);
+  }
+  const hair = svg("line", { y1: m.t, y2: height - m.b, stroke: "var(--muted)", visibility: "hidden" }, chart);
+  const tip = el("div", { className: "tip" }, box);
+  let at = dates.length - 1;
+  const point = i => {
+    at = Math.max(0, Math.min(dates.length - 1, i));
+    hair.setAttribute("x1", x(at)); hair.setAttribute("x2", x(at)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren();
+    el("div", { textContent: niceDate(dates[at]) }, tip);
+    for (const s of series) {
+      const line = el("div", {}, tip);
+      el("i", { className: "key" }, line).style.borderTopColor = s.color;
+      line.append(`${s.name}: ${s.values[at] === null ? "—" : format(s.values[at])}`);
+    }
+    tip.style.display = "block";
+    const left = x(at) / width * box.clientWidth;
+    tip.style.left = (left > box.clientWidth / 2 ? left - tip.offsetWidth - 12 : left + 12) + "px";
+    tip.style.top = "40px";
+  };
+  const hide = () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); };
+  chart.addEventListener("pointermove", e => {
+    const r = chart.getBoundingClientRect();
+    point(Math.round(((e.clientX - r.left) / r.width * width - m.l) / (width - m.l - m.r) * (dates.length - 1)));
+  });
+  chart.addEventListener("pointerleave", hide);
+  chart.addEventListener("blur", hide);
+  chart.addEventListener("keydown", e => {
+    const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+    if (step) { point(at + step); e.preventDefault(); } else if (e.key === "Escape") hide();
+  });
+}
+
+function choices(box, options, current, choose) {
+  box.replaceChildren();
+  for (const [value, label] of options) {
+    const b = el("button", { type: "button", textContent: label }, box);
+    b.setAttribute("aria-pressed", value === current);
+    b.addEventListener("click", () => choose(value));
+  }
+}
+
+const view = { period: "holdout", rolling: "return", horizon: "20" };
+const PERIOD_LABEL = { design: "2018 to 2024, chosen on these years", holdout: "2025 to 2026, held back" };
+
+function verdict() {
+  const h = DATA.periods.holdout, d = DATA.periods.design;
+  const chosen = h.strategies[h.selected], index = h.strategies.nifty50_tri, cash = h.strategies.cash_repo;
+  const end = chosen.total_return < index.total_return
+    ? `It did not beat the index${chosen.total_return < cash.total_return ? " or cash" : ""}.`
+    : h.luck.sharpe_gap_vs_nifty50_tri.interval[0] <= 0
+      ? "It did not beat the index by more than luck alone could."
+      : "It beat the index by more than luck alone would explain.";
+  $("verdict").textContent = `From ${niceDate(h.from)} to ${niceDate(h.to)}, held back and run once, the chosen ` +
+    `model portfolio returned ${pct(chosen.total_return)}, the NIFTY 50 total return index ${pct(index.total_return)} ` +
+    `and cash at the repo rate, before tax, ${pct(cash.total_return)}. ${end}`;
+  $("chosenOn").textContent = `On 2018 to 2024, the years it was chosen on, it returned ${pct(d.strategies[d.selected].cagr)} ` +
+    `a year against ${pct(d.strategies.nifty50_tri.cagr)} for the index.`;
+}
+
+function backtests() {
+  const p = DATA.periods[view.period], s = p.series, chosen = p.selected;
+  choices($("periods"), Object.entries(PERIOD_LABEL), view.period, v => { view.period = v; backtests(); });
+  $("periodNote").textContent = view.period === "design"
+    ? `${p.luck.configurations_tried} portfolio settings were declared in advance and the best Sharpe ratio on these years was kept, so these figures flatter it.`
+    : "The choice was frozen and committed before this run.";
+
+  const series = Object.keys(s.equity).map(k => ({ key: k, name: name(k), values: s.equity[k], ...styled(k, chosen) }));
+  lineChart($("equity"), s.dates, series, v => "₹" + (v / 1e5).toFixed(1) + " L");
+  const falls = series.filter(x => x.key !== "cash_repo").map(x => {
+    let peak = 0;
+    return { ...x, values: x.values.map(v => { peak = Math.max(peak, v); return v / peak - 1; }) };
+  });
+  lineChart($("drawdown"), s.dates, falls, v => pct(v, 0), 220);
+  choices($("rollingKind"), [["return", "Return"], ["sharpe", "Sharpe ratio"]], view.rolling,
+          v => { view.rolling = v; backtests(); });
+  if (s.rolling.dates.length > 1) {
+    lineChart($("rolling"), s.rolling.dates, Object.entries(s.rolling[view.rolling]).map(([k, values]) =>
+      ({ name: name(k), values, ...styled(k, chosen) })),
+      view.rolling === "return" ? v => pct(v, 0) : v => num(v, 1), 220);
+  }
+
+  const columns = [["Yearly return", "cagr", pct], ["Total", "total_return", pct], ["Sharpe", "sharpe", num],
+    ["95% range", null, m => m.sharpe_low === undefined ? "—" : `${num(m.sharpe_low)} to ${num(m.sharpe_high)}`],
+    ["Max fall", "max_drawdown", pct], ["Days to recover", "recovery_days", v => v === null || v === undefined ? "not yet" : String(v)],
+    ["Sortino", "sortino", num], ["Calmar", "calmar", num], ["Volatility", "volatility", pct], ["Beta", "beta", num],
+    ["Alpha", "alpha", pct], ["Information ratio", "information_ratio", num], ["Tracking error", "tracking_error", pct],
+    ["VaR 95%, a day", "var95", pct], ["CVaR 95%, a day", "cvar95", pct], ["Up days", "win_rate", pct],
+    ["Gains ÷ losses", "profit_factor", num], ["Turnover a year", "turnover", v => v === undefined ? "—" : num(v, 1) + "×"],
+    ["Charges", "costs", rupees], ["Tax", "tax", rupees], ["Orders filled", "trades", v => v === undefined ? "—" : String(v)],
+    ["Yearly if sold", "cagr_if_sold", pct]];
+  const ordered = Object.entries(p.strategies).sort((a, b) => b[1].sharpe - a[1].sharpe);
+  table($("strategies"), ["Strategy", ...columns.map(c => c[0])], ordered.map(([key, m]) => ({
+    className: key === chosen ? "chosen" : "",
+    cells: [name(key) + (key === chosen ? " (chosen)" : ""), ...columns.map(([, field, f]) => f(field ? m[field] : m))] })));
+
+  const luck = $("luck");
+  luck.replaceChildren();
+  const say = text => el("li", { textContent: text }, luck);
+  if (p.luck.deflated_sharpe !== undefined) {
+    say(`Deflated Sharpe ratio ${num(p.luck.deflated_sharpe)}: the chance the true ratio is above what the best of ` +
+        `${p.luck.configurations_tried} tries would show by luck. 0.95 is the usual bar.`);
+  }
+  for (const [rival, label] of [["nifty50_tri", "the total return index"], ["equal_weight_members", "equal weighting"]]) {
+    const gap = p.luck[`sharpe_gap_vs_${rival}`];
+    say(`Against ${label}: Sharpe ratio gap ${num(gap.estimate)}, range ${num(gap.interval[0])} to ${num(gap.interval[1])}. ` +
+        `Reality-check p-value ${num(p.luck[`reality_check_vs_${rival}`])} (below 0.05 would count).`);
+  }
+  const ml = p.luck.sharpe_gap_selected_vs_rule_momentum;
+  if (ml) {
+    say(`Against one momentum rule with no model: gap ${num(ml.estimate)}, range ${num(ml.interval[0])} to ${num(ml.interval[1])}.`);
+  }
+
+  const stressed = [["As tested", p.strategies[chosen]], ["Charges doubled", p.stress.costs_x2],
+    ["Charges tripled", p.stress.costs_x3], ["Before tax", p.stress.before_tax], ["₹10 crore invested", p.stress.capital_10_crore]];
+  table($("stress"), ["Case", "Yearly return", "Sharpe", "Max fall"],
+        stressed.map(([label, m]) => [label, pct(m.cagr), num(m.sharpe), pct(m.max_drawdown)]));
+
+  const years = Object.keys(s.monthly);
+  table($("monthly"), ["Year", ...MONTHS, "Year total"], years.map(year => {
+    const months = s.monthly[year];
+    const total = months.reduce((t, r) => r === null ? t : t * (1 + r), 1) - 1;
+    return [year, ...months.map(r => [r === null ? "" : (100 * r).toFixed(1), r === null ? {} :
+      { className: "cell", style: `background:${tint(r < 0 ? "--s1" : "--s2", Math.abs(r) / 0.1)}` }]), pct(total)];
+  }));
+  heat($("correlation"), s.correlation.names.map((key, i) => `${i + 1}. ${name(key)}`),
+       s.correlation.matrix, s.correlation.names.map((_, i) => String(i + 1)));
+  regimes(s.regimes);
+  allocation(s.allocation);
+  models();
+
+  const trades = s.trades;
+  $("tradeCount").textContent = `${trades.length.toLocaleString("en-IN")} orders filled. The latest 100 are shown.`;
+  table($("trades"), ["Date", "Share", "Side", "Value", "Charges"],
+        trades.slice(-100).reverse().map(([d, symbol, side, value, charges]) => [d, symbol, side, rupees(value), rupees(charges)]));
+}
+
+function heat(node, rowNames, matrix, columnNames = rowNames) {
+  table(node, ["", ...columnNames], rowNames.map((label, i) => [label, ...matrix[i].map(v =>
+    [num(v), { className: "cell", style: `background:${tint("--s2", v)}` }])]));
+}
+
+function regimes(spans) {
+  const box = $("regimes");
+  box.replaceChildren();
+  const colour = { bull: "var(--s2)", bear: "var(--s1)", sideways: "var(--grid)" };
+  const row = el("div", { className: "legend" }, box);
+  for (const kind of Object.keys(colour)) {
+    const item = el("span", {}, row);
+    el("i", { className: "swatch" }, item).style.background = colour[kind];
+    item.append(kind);
+  }
+  const width = box.clientWidth || 880, day = d => Date.parse(d + "T00:00:00Z") / 864e5;
+  const from = day(spans[0][0]), to = day(spans[spans.length - 1][1]) + 1;
+  const x = d => width * (d - from) / (to - from);
+  const chart = svg("svg", { viewBox: `0 0 ${width} 44`, role: "img", "aria-label": "Market regime by date" }, box);
+  chart.style.height = "44px";
+  for (let i = 0; i < spans.length; i++) {
+    const [a, b, kind] = spans[i];
+    const end = i + 1 < spans.length ? day(spans[i + 1][0]) : to;
+    const rect = svg("rect", { x: x(day(a)), y: 0, width: Math.max(0.5, x(end) - x(day(a))), height: 24, fill: colour[kind] }, chart);
+    svg("title", {}, rect).textContent = `${kind}: ${niceDate(a)} to ${niceDate(b)}`;
+  }
+  const first = new Date(spans[0][0]).getUTCFullYear();
+  svg("text", { x: 0, y: 40 }, chart).textContent = first;
+  for (let year = first + 1; day(`${year}-01-01`) < to; year++) {
+    svg("text", { x: x(day(`${year}-01-01`)), y: 40, "text-anchor": "middle" }, chart).textContent = year;
+  }
+}
+
+function allocation({ sectors, rows }) {
+  const box = $("allocation");
+  box.replaceChildren();
+  const weight = sectors.map((_, k) => rows.reduce((t, r) => t + r[k + 1], 0) / rows.length);
+  const order = sectors.map((_, k) => k).sort((a, b) => (sectors[a] === "Cash") - (sectors[b] === "Cash") || weight[b] - weight[a]);
+  const width = box.clientWidth || 880, left = 118, right = 44, tall = 18;
+  const height = tall * order.length + 18;
+  const chart = svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Sector weights at each rebalance" }, box);
+  chart.style.height = height + "px";
+  const wide = (width - left - right) / rows.length;
+  order.forEach((k, row) => {
+    svg("text", { x: 0, y: row * tall + 13 }, chart).textContent = sectors[k];
+    svg("text", { x: width, y: row * tall + 13, "text-anchor": "end" }, chart).textContent = pct(weight[k], 0);
+    rows.forEach((r, i) => {
+      const v = r[k + 1];
+      const rect = svg("rect", { x: left + i * wide, y: row * tall + 1, width: Math.max(1, wide - 1), height: tall - 2,
+                                 fill: v > 0 ? tint("--s2", 0.12 + v / 0.3) : "var(--grid)", opacity: v > 0 ? 1 : 0.35 }, chart);
+      svg("title", {}, rect).textContent = `${sectors[k]} ${pct(v)} on ${niceDate(r[0])}`;
+    });
+  });
+  for (const t of yearTicks(rows.map(r => r[0]), width - left)) {
+    svg("text", { x: left + t.i * wide, y: height - 4, "text-anchor": "middle" }, chart).textContent = t.text;
+  }
+}
+
+function models() {
+  const p = DATA.periods[view.period];
+  choices($("horizons"), Object.keys(p.models).map(h => [h, `${h} days ahead`]), view.horizon,
+          v => { view.horizon = v; models(); });
+  const skill = p.models[view.horizon], fitting = p.fitting[view.horizon];
+  const ranked = Object.entries(skill).filter(([, m]) => m.mean_ic !== undefined).sort((a, b) => b[1].mean_ic - a[1].mean_ic);
+  table($("models"), ["Model", "Rank corr.", "95% range", "t", "Days > 0", "AUC", "Accuracy", "Precision", "Recall", "F1"],
+    ranked.map(([key, m]) => [name(key), num(m.mean_ic, 3), `${num(m.ci_low, 3)} to ${num(m.ci_high, 3)}`, num(m.t, 1),
+      pct(m.share_positive, 0), num(m.roc_auc, 3), pct(m.accuracy), pct(m.precision), pct(m.recall), pct(m.f1)]));
+
+  const notes = $("probabilities");
+  notes.replaceChildren();
+  const beats = skill.beats_index_probability, falls = skill.falls_7pct_in_20_days;
+  el("li", { textContent: `Probability of beating the index: AUC within a day ${num(beats.roc_auc_within_day, 3)} (0.5 is a coin toss). ` +
+    `Brier score ${num(beats.brier, 3)} against ${num(beats.brier_of_base_rate, 3)} for always guessing the average; lower is better.` }, notes);
+  el("li", { textContent: `Risk of a 7% fall within 20 days: AUC within a day ${num(falls.roc_auc_within_day, 2)}. ` +
+    `${pct(falls.rate_in_riskiest_tenth)} of the riskiest tenth fell, against ${pct(falls.base_rate)} of all shares.` }, notes);
+
+  const trained = fitting.training_ic || {};
+  $("fitNote").textContent = fitting.training_ic
+    ? "A model far better on its training days than on unseen ones has learned noise."
+    : "Training-day scores were recorded for 2018 to 2024; switch the period above to see them.";
+  const rows = Object.keys(fitting.validation_ic).filter(k => skill[k]);
+  const top = Math.max(0.01, ...rows.flatMap(k => [trained[k] || 0, fitting.validation_ic[k], skill[k].mean_ic]));
+  bars($("fit"), rows.map(k => [name(k), [
+    ...(trained[k] === undefined ? [] : [["Training days", trained[k], "var(--muted)"]]),
+    ["Validation days", fitting.validation_ic[k], "var(--s3)"], ["Unseen days", skill[k].mean_ic, "var(--s1)"]]]), top, v => num(v, 3));
+
+  const largest = Math.max(0.001, ...Object.values(fitting.importance).flatMap(list => list.map(([, v]) => v)));
+  bars($("importance"), Object.entries(fitting.importance).map(([model, list]) =>
+    [name(model), list.filter(([, v]) => v >= 0.00005).map(([input, v]) => [input.replaceAll("_", " "), v, "var(--s2)"])]),
+    largest, v => num(v, 4));
+
+  calibration(beats.calibration);
+}
+
+function bars(box, groups, top, format) {
+  box.replaceChildren();
+  for (const [title, list] of groups) {
+    el("div", { className: "group-name", textContent: title }, box);
+    for (const [label, value, colour] of list) {
+      const row = el("div", { className: "bar" }, box);
+      el("span", { textContent: label }, row);
+      const fill = el("i", {}, el("span", {}, row));
+      fill.style.width = (100 * Math.max(0, value) / top) + "%";
+      fill.style.background = colour;
+      el("span", { textContent: format(value) }, row);
+    }
+  }
+}
+
+function calibration(points) {
+  const box = $("calibration");
+  box.replaceChildren();
+  const size = 300, m = 40;
+  const lo = Math.min(...points.map(p => Math.min(p.predicted, p.happened))) - 0.05;
+  const hi = Math.max(...points.map(p => Math.max(p.predicted, p.happened))) + 0.05;
+  const at = v => m + (size - m - 8) * (v - lo) / (hi - lo);
+  const chart = svg("svg", { viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "Predicted against actual share of days" }, box);
+  chart.style.width = chart.style.maxWidth = size + "px";
+  for (const t of ticks(lo, hi, 4)) {
+    svg("line", { x1: m, x2: size - 8, y1: size - at(t), y2: size - at(t), stroke: "var(--grid)" }, chart);
+    svg("text", { x: 0, y: size - at(t) + 4 }, chart).textContent = pct(t, 0);
+    svg("text", { x: at(t), y: size - 18, "text-anchor": "middle" }, chart).textContent = pct(t, 0);
+  }
+  svg("line", { x1: at(lo), y1: size - at(lo), x2: at(hi), y2: size - at(hi), stroke: "var(--muted)", "stroke-dasharray": "4 3" }, chart);
+  for (const p of points) {
+    const dot = svg("circle", { cx: at(p.predicted), cy: size - at(p.happened), r: 4.5, fill: "var(--s1)", stroke: "var(--page)", "stroke-width": 2 }, chart);
+    svg("title", {}, dot).textContent = `said ${pct(p.predicted)}, happened ${pct(p.happened)}, ${p.count.toLocaleString("en-IN")} cases`;
+  }
+  svg("text", { x: size / 2, y: size - 2, "text-anchor": "middle" }, chart).textContent = "predicted chance";
+}
+
+function forward() {
+  const p = DATA.paper;
+  if (!p) {
+    $("paperIntro").textContent = "No forward record yet.";
+    $("paper").hidden = true;
+    return;
+  }
+  const r = p.record, f = p.freshness;
+  const written = new Date(r.made_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  $("paperIntro").textContent = `Virtual money, no broker. Started ${niceDate(p.started)}. Latest signal from data to ` +
+    `${niceDate(r.signal_date)}, written ${written} IST. ` +
+    `Signals: ${r.signals}; written after the next open: ${r.late}; waiting to be checked: ${r.waiting}. ` +
+    `Share prices to ${niceDate(f.share_prices_to)}, price index to ${niceDate(f.price_index_to)}, ` +
+    `total return index to ${niceDate(f.total_return_to)}.`;
+  table($("accounts"), ["Account", "Value", "Last day", "Since start", "Max fall"], p.accounts.map(a => ({
+    className: a.book === p.selected ? "chosen" : "",
+    cells: [name(a.book), rupees(a.value), pct(a.last_day, 2), pct(a.since_start, 2), pct(a.worst_fall)] })));
+  const days = [...new Set(p.history.map(h => h[0]))].sort();
+  if (days.length > 1) {
+    const series = p.accounts.map(a => {
+      const byDay = new Map(p.history.filter(h => h[1] === a.book).map(h => [h[0], h[2]]));
+      return { key: a.book, name: name(a.book), values: days.map(d => byDay.get(d) ?? null), ...styled(a.book, p.selected) };
+    });
+    lineChart($("paperEquity"), days, series, v => "₹" + (v / 1e5).toFixed(2) + " L", 220);
+  } else {
+    el("p", { className: "muted", textContent: "The first orders fill at the next open. The chart starts after that day." }, $("paperEquity"));
+  }
+  $("holdingsTitle").textContent = `Held by ${name(p.selected)}`;
+  if (p.holdings.length) {
+    table($("holdings"), ["Share", "Shares", "Value"], p.holdings.map(h => [h.symbol, String(h.shares), rupees(h.value)]));
+  } else {
+    $("holdings").replaceWith(el("p", { className: "muted", textContent: "Nothing yet: still all cash." }));
+  }
+  const orders = $("orders");
+  const books = Object.entries(p.orders);
+  if (!books.length) el("p", { className: "muted", textContent: "No rebalance is due." }, orders);
+  for (const [book, target] of books) {
+    const limit = p.accounts.find(a => a.book === book).turnover_limit;
+    const weights = Object.entries(target).sort((a, b) => b[1] - a[1]).map(([s, w]) => `${s} ${pct(w)}`).join(", ");
+    el("p", { textContent: `${name(book)}, target weights: ${weights || "all cash"}.` +
+      (limit < 1 ? ` It trades at most ${pct(2 * limit, 0)} of the account at one rebalance.` : "") }, orders);
+  }
+  table($("stocks"), ["Share", "Sector", "Score", "12-month momentum", "Volatility, 3 months", "Target weight"],
+    p.stocks.map(s => [s.symbol, s.sector, num(s.score), pct(s.momentum_12_1), pct(s.volatility_63), pct(s.target_weight)]));
+  heat($("held"), p.correlation.symbols, p.correlation.matrix);
+  const drift = $("drift"), d = p.drift;
+  const far = Object.entries(d.market_outside_training).filter(([, share]) => share > 0.2);
+  el("li", { textContent: far.length
+    ? `Market readings outside what the models learned from: ${far.map(([c, s]) => `${c.replaceAll("_", " ")} on ${pct(s, 0)} of the last 60 days`).join("; ")}.`
+    : "Market readings are within what the models learned from." }, drift);
+  el("li", { textContent: `Largest rise in missing inputs: ${pct(Math.max(d.most_new_gaps, 0))} (${d.gappiest.replaceAll("_", " ")}). ` +
+    "Inputs measured against the total return index are missing on days its source has not published." }, drift);
+  el("li", { textContent: d.live_ic === null ? "Live ranking skill: not yet known; no signal is 20 trading days old."
+    : `Live ranking skill: ${num(d.live_ic, 3)} over ${d.scored_signals} signals.` }, drift);
+  if (p.restated) el("li", { textContent: `${p.restated} recorded values changed because past prices were restated at the source.` }, drift);
+}
+
+const CSV = {
+  equity: () => {
+    const s = DATA.periods[view.period].series, keys = Object.keys(s.equity);
+    return [["date", ...keys], ...s.dates.map((d, i) => [d, ...keys.map(k => s.equity[k][i])])];
+  },
+  strategies: () => {
+    const m = DATA.periods[view.period].strategies;
+    const fields = [...new Set(Object.values(m).flatMap(Object.keys))];
+    return [["strategy", ...fields], ...Object.entries(m).map(([k, v]) => [k, ...fields.map(f => v[f] ?? "")])];
+  },
+  trades: () => [["date", "symbol", "side", "value", "charges"], ...DATA.periods[view.period].series.trades],
+  paper: () => [["date", "account", "value"], ...DATA.paper.history],
+  stocks: () => [["symbol", "sector", "score", "momentum_12_1", "volatility_63", "target_weight"],
+    ...DATA.paper.stocks.map(s => [s.symbol, s.sector, s.score, s.momentum_12_1 ?? "", s.volatility_63 ?? "", s.target_weight])],
+};
+for (const button of document.querySelectorAll("[data-csv]")) {
+  button.addEventListener("click", () => {
+    const text = CSV[button.dataset.csv]().map(row => row.join(",")).join("\n") + "\n";
+    const link = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })),
+                           download: `${button.dataset.csv}-${view.period}.csv` });
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+}
+
+const dark = () => root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+function themeButton() {
+  $("theme").textContent = dark() ? "Light" : "Dark";
+  $("theme").setAttribute("aria-label", `Switch to ${dark() ? "light" : "dark"} colours`);
+}
+try { const kept = localStorage.getItem("theme"); if (kept) root.dataset.theme = kept; } catch { /* storage is optional */ }
+$("theme").addEventListener("click", () => {
+  root.dataset.theme = dark() ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch { /* storage is optional */ }
+  themeButton();
+});
+
+function draw() { themeButton(); verdict(); backtests(); forward.done || (forward(), forward.done = true); }
+let wait, width = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth === width) return;
+  width = innerWidth;
+  clearTimeout(wait);
+  wait = setTimeout(backtests, 200);
+});
+try {
+  draw();
+  root.dataset.ready = "yes";
+} catch (error) {
+  root.className = "failed";
+  $("verdict").textContent = "The page could not be drawn: " + error.message;
+  throw error;
+}
+})();
+</script>
+</body>
+</html>

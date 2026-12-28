@@ -1,0 +1,152 @@
+{
+ "prices": {
+  "url": "https://github.com/tilak999/NSE-Data-bank.git",
+  "commit": "9ddaa3d9a313736278c7caee83900ffe3b56292e",
+  "paths": [
+   "data",
+   "historic_data"
+  ],
+  "what": "NSE daily bhavcopy for every listed share, delisted ones included, June 2010 on",
+  "terms": "No licence file. NSE data: research use, not redistributed here."
+ },
+ "membership": {
+  "url": "https://github.com/marketcalls/india-index-pit-universe.git",
+  "commit": "10bd1e25f93327b8b2d5f199ffcdc23bfe4c9b97",
+  "paths": [
+   "broad/intervals/NIFTY50.csv",
+   "broad/changes/NIFTY50.csv"
+  ],
+  "what": "Dated NIFTY 50 membership from 2015, rebuilt from NSE Indices press releases",
+  "terms": "See the repository's LICENSE."
+ },
+ "membership_check": {
+  "url": "https://github.com/aditya-jha/nse-historical-membership.git",
+  "commit": "8f763c6efabb8e505d0b7464e516f15d4fe3b684",
+  "paths": [
+   "index_history/data/index_membership_history.csv"
+  ],
+  "what": "A second, separately built membership history, used only to cross-check",
+  "terms": "See the repository."
+ },
+ "market": {
+  "url": "https://github.com/aswinv90/indian-market-historical-data.git",
+  "commit": "c9df03b57263497ff7125e2aa8f61a7a27e457fb",
+  "paths": [
+   "data/CORPORATE_ACTIONS/corporate_actions.csv",
+   "data/INDICES/NIFTY_50.parquet",
+   "data/MACRO/rbi_policy_rates.csv",
+   "LICENSE"
+  ],
+  "what": "Corporate actions, NIFTY 50 price index (from Yahoo), RBI policy rates",
+  "terms": "Non-commercial research and personal use only."
+ },
+ "tri": {
+  "url": "https://github.com/stockpilot-hq/stockpilot-engine.git",
+  "commit": "dd514aefa42a1a689ad374c63ae347a75ef77784",
+  "paths": [
+   "data/nifty50_tri.csv"
+  ],
+  "what": "NIFTY 50 total return index from 1999, copied from the index publisher",
+  "terms": "niftyindices.com terms restrict redistribution: fetched at run time, never committed."
+ },
+ "tri_check": {
+  "url": "https://github.com/Vishal-0-01/pf9.git",
+  "commit": "30ed1d1bce9f08f2eb3d2cf78767fb774902cbac",
+  "paths": [
+   "nifty_tri.csv"
+  ],
+  "what": "A second copy of the total return index, 2014-2024, used only to cross-check",
+  "terms": "Same publisher terms."
+ },
+ "second_prices": {
+  "url": "https://github.com/aswinv90/indian-market-historical-data.git",
+  "commit": "c9df03b57263497ff7125e2aa8f61a7a27e457fb",
+  "paths": [
+   "data/NSE/ACC_NS.parquet",
+   "data/NSE/ADANIENT_NS.parquet",
+   "data/NSE/ADANIPORTS_NS.parquet",
+   "data/NSE/AMBUJACEM_NS.parquet",
+   "data/NSE/APOLLOHOSP_NS.parquet",
+   "data/NSE/ASIANPAINT_NS.parquet",
+   "data/NSE/AUROPHARMA_NS.parquet",
+   "data/NSE/AXISBANK_NS.parquet",
+   "data/NSE/BAJAJ-AUTO_NS.parquet",
+   "data/NSE/BAJAJFINSV_NS.parquet",
+   "data/NSE/BAJFINANCE_NS.parquet",
+   "data/NSE/BANKBARODA_NS.parquet",
+   "data/NSE/BEL_NS.parquet",
+   "data/NSE/BHARTIARTL_NS.parquet",
+   "data/NSE/BHEL_NS.parquet",
+   "data/NSE/BOSCHLTD_NS.parquet",
+   "data/NSE/BPCL_NS.parquet",
+   "data/NSE/BRITANNIA_NS.parquet",
+   "data/NSE/BSE_NS.parquet",
+   "data/NSE/CIPLA_NS.parquet",
+   "data/NSE/COALINDIA_NS.parquet",
+   "data/NSE/DIVISLAB_NS.parquet",
+   "data/NSE/DLF_NS.parquet",
+   "data/NSE/DRREDDY_NS.parquet",
+   "data/NSE/EICHERMOT_NS.parquet",
+   "data/NSE/ETERNAL_NS.parquet",
+   "data/NSE/GAIL_NS.parquet",
+   "data/NSE/GRASIM_NS.parquet",
+   "data/NSE/HCLTECH_NS.parquet",
+   "data/NSE/HDFCBANK_NS.parquet",
+   "data/NSE/HDFCLIFE_NS.parquet",
+   "data/NSE/HEROMOTOCO_NS.parquet",
+   "data/NSE/HINDALCO_NS.parquet",
+   "data/NSE/HINDPETRO_NS.parquet",
+   "data/NSE/HINDUNILVR_NS.parquet",
+   "data/NSE/ICICIBANK_NS.parquet",
+   "data/NSE/IDEA_NS.parquet",
+   "data/NSE/INDIGO_NS.parquet",
+   "data/NSE/INDUSINDBK_NS.parquet",
+   "data/NSE/INDUSTOWER_NS.parquet",
+   "data/NSE/INFY_NS.parquet",
+   "data/NSE/IOC_NS.parquet",
+   "data/NSE/ITC_NS.parquet",
+   "data/NSE/ITCHOTELS_NS.parquet",
+   "data/NSE/JINDALSTEL_NS.parquet",
+   "data/NSE/JIOFIN_NS.parquet",
+   "data/NSE/JSWSTEEL_NS.parquet",
+   "data/NSE/KOTAKBANK_NS.parquet",
+   "data/NSE/KWIL_NS.parquet",
+   "data/NSE/LT_NS.parquet",
+   "data/NSE/LTM_NS.parquet",
+   "data/NSE/LUPIN_NS.parquet",
+   "data/NSE/M&M_NS.parquet",
+   "data/NSE/MARUTI_NS.parquet",
+   "data/NSE/MAXHEALTH_NS.parquet",
+   "data/NSE/NESTLEIND_NS.parquet",
+   "data/NSE/NMDC_NS.parquet",
+   "data/NSE/NTPC_NS.parquet",
+   "data/NSE/ONGC_NS.parquet",
+   "data/NSE/PNB_NS.parquet",
+   "data/NSE/POWERGRID_NS.parquet",
+   "data/NSE/RELIANCE_NS.parquet",
+   "data/NSE/SAMMAANCAP_NS.parquet",
+   "data/NSE/SBILIFE_NS.parquet",
+   "data/NSE/SBIN_NS.parquet",
+   "data/NSE/SHREECEM_NS.parquet",
+   "data/NSE/SHRIRAMFIN_NS.parquet",
+   "data/NSE/SUNPHARMA_NS.parquet",
+   "data/NSE/TATACONSUM_NS.parquet",
+   "data/NSE/TATAPOWER_NS.parquet",
+   "data/NSE/TATASTEEL_NS.parquet",
+   "data/NSE/TCS_NS.parquet",
+   "data/NSE/TECHM_NS.parquet",
+   "data/NSE/TITAN_NS.parquet",
+   "data/NSE/TMCV_NS.parquet",
+   "data/NSE/TMPV_NS.parquet",
+   "data/NSE/TRENT_NS.parquet",
+   "data/NSE/ULTRACEMCO_NS.parquet",
+   "data/NSE/UPL_NS.parquet",
+   "data/NSE/VEDL_NS.parquet",
+   "data/NSE/WIPRO_NS.parquet",
+   "data/NSE/YESBANK_NS.parquet",
+   "data/NSE/ZEEL_NS.parquet"
+  ],
+  "what": "Yahoo daily prices for the index shares, used only for days the NSE archive is missing",
+  "terms": "Non-commercial research and personal use only."
+ }
+}

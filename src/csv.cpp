@@ -9,16 +9,6 @@
 namespace bt {
 namespace {
 
-std::vector<std::string> split(std::string line) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    std::vector<std::string> fields;
-    std::stringstream stream(line);
-    std::string field;
-    while (std::getline(stream, field, ',')) fields.push_back(field);
-    if (!line.empty() && line.back() == ',') fields.push_back("");
-    return fields;
-}
-
 double to_price(const std::string& text, const std::string& date) {
     std::size_t used = 0;
     double value = 0;
@@ -34,6 +24,16 @@ double to_price(const std::string& text, const std::string& date) {
 }
 
 }  // namespace
+
+std::vector<std::string> split_fields(std::string line) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::vector<std::string> fields;
+    std::stringstream stream(line);
+    std::string field;
+    while (std::getline(stream, field, ',')) fields.push_back(field);
+    if (!line.empty() && line.back() == ',') fields.push_back("");
+    return fields;
+}
 
 // Runs several times for every bar, so it allocates nothing unless the date is bad.
 int day_number(const std::string& date) {
@@ -75,7 +75,7 @@ std::vector<Bar> load_csv(const std::string& path) {
 
     std::string line;
     if (!std::getline(file, line)) throw std::runtime_error(path + " is empty");
-    const std::vector<std::string> header = split(line);
+    const std::vector<std::string> header = split_fields(line);
 
     const std::string names[5] = {"Date", "Open", "High", "Low", "Close"};
     std::size_t column[5];
@@ -87,7 +87,7 @@ std::vector<Bar> load_csv(const std::string& path) {
 
     std::vector<Bar> bars;
     while (std::getline(file, line)) {
-        const std::vector<std::string> fields = split(line);
+        const std::vector<std::string> fields = split_fields(line);
         if (fields.empty()) continue;
 
         std::string value[5];

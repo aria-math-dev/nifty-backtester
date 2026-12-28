@@ -1,0 +1,153 @@
+"""The forward record, on a made-up market that gains a few days between runs."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import pandas as pd
+
+from research import evaluate, models, paper, train
+from research.tests.synthetic import market
+
+SYMBOLS = tuple(f"S{i}" for i in range(8))
+
+
+@unittest.skipUnless((evaluate.BINARY / "portfolio").exists(), "build the C++ programs first")
+class Paper(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.cache, self.book = root / "cache", root / "paper"
+        (root / "config").mkdir()
+        self.cache.mkdir()
+        pd.DataFrame({"symbol": SYMBOLS, "sector": "x"}).to_csv(root / "config" / "sectors.csv", index=False)
+        config = {**json.loads(evaluate.DESIGN.read_text())["primary"], "top": 3, "max_weight": 0.5,
+                  "max_sector": 1.0, "max_corr": 1.01, "horizon": 20}
+        frozen = root / "frozen.json"
+        frozen.write_text(json.dumps({"selected": "models", "evaluate": ["models", "momentum"], "configs": {
+            "models": config, "momentum": {**config, "model": "momentum_12_1"}}}))
+        quick = {name: (*family[:3], 1) for name, family in models.FAMILIES.items()}
+        self.patches = [mock.patch.object(module, name, value) for module, name, value in (
+            (train, "CACHE", self.cache), (train, "FROZEN", frozen), (train, "REPORTS", root / "reports"),
+            (evaluate, "CACHE", self.cache), (evaluate, "SIM", self.cache / "sim"), (evaluate, "ROOT", root),
+            (models, "FAMILIES", quick), (models, "ROUNDS", 40))]
+        for patch in self.patches:
+            patch.start()
+        self.panel, self.bench = market(days=1100, symbols=SYMBOLS)
+        self.days = sorted(self.panel["date"].unique())
+        self.have(1000)
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+        self.tmp.cleanup()
+
+    def have(self, count):
+        """The data as it stands after `count` trading days."""
+        end = self.days[count - 1]
+        self.panel[self.panel["date"] <= end].to_parquet(self.cache / "panel.parquet")
+        self.bench[self.bench["date"] <= end].to_parquet(self.cache / "benchmarks.parquet")
+        (self.cache / "dataset.json").write_text(json.dumps({"version": "synthetic"}))
+
+    def run_after_close(self, count, hours=10):
+        self.have(count)
+        day = pd.Timestamp(self.days[count - 1])
+        return paper.run(self.book, now=day.tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16 + hours - 10))
+
+    def entries(self):
+        return [json.loads(line) for line in (self.book / "log.jsonl").read_text().splitlines()]
+
+    def test_first_run_logs_orders_and_trades_nothing_yet(self):
+        entry = self.run_after_close(1000)
+        self.assertEqual(entry["signal_date"], str(pd.Timestamp(self.days[999]).date()))
+        self.assertTrue(entry["targets"]["models"])
+        report = (self.book / "report.md").read_text()
+        self.assertIn("Orders for the next open", report)
+        self.assertIn("No broker", report)
+        self.assertIn("after the next open: 0", report)
+        self.assertIn("Total-return index to", report)
+        history = pd.read_csv(self.book / "history.csv")
+        self.assertEqual(sorted(history["equity"]), [1_000_000, 1_000_000])
+
+    def test_the_same_figures_are_written_for_the_page(self):
+        entry = self.run_after_close(1000)
+        status = json.loads((self.book / "status.json").read_text())
+        day = str(pd.Timestamp(self.days[999]).date())
+        self.assertEqual(status["freshness"], {"share_prices_to": day, "price_index_to": day, "total_return_to": day})
+        self.assertEqual(status["record"], {"signals": 1, "late": 0, "waiting": 1, "signal_date": day,
+                                            "made_at": entry["made_at"]})
+        self.assertEqual([a["value"] for a in status["accounts"]], [1_000_000, 1_000_000])
+        self.assertEqual(sorted(s["symbol"] for s in status["stocks"]), sorted(SYMBOLS))
+        targets = entry["targets"]["models"]
+        for stock in status["stocks"]:
+            self.assertEqual(stock["target_weight"], targets.get(stock["symbol"], 0))
+            self.assertGreater(stock["volatility_63"], 0)
+        self.assertEqual(status["correlation"]["symbols"], sorted(targets))
+        for i, row in enumerate(status["correlation"]["matrix"]):
+            self.assertAlmostEqual(row[i], 1.0)
+
+    def test_the_years_model_search_is_logged_with_the_record(self):
+        self.run_after_close(1000)
+        logged = [json.loads(line) for line in (self.book / "experiments.jsonl").read_text().splitlines()]
+        self.assertEqual({trial["fold"] for trial in logged}, {str(pd.Timestamp(self.days[999]).year)})
+
+    def test_same_data_adds_nothing(self):
+        self.run_after_close(1000)
+        self.assertIsNone(self.run_after_close(1000))
+        self.assertEqual(len(self.entries()), 1)
+
+    def test_orders_fill_at_the_next_open_and_weights_wait_for_the_schedule(self):
+        self.run_after_close(1000)
+        second = self.run_after_close(1001)
+        self.assertEqual(second["targets"], {"models": None, "momentum": None})  # not yet 20 days
+        trades = pd.read_csv(self.book / "trades_models.csv")
+        self.assertEqual(set(trades["date"]), {str(pd.Timestamp(self.days[1000]).date())})
+        third = self.run_after_close(1020)
+        self.assertTrue(third["targets"]["models"])
+        self.assertIsNone(paper.broken_at((self.book / "log.jsonl").read_text().splitlines()))
+
+    def test_a_turnover_limit_is_stated_and_is_what_the_fill_does(self):
+        frozen = json.loads(train.FROZEN.read_text())
+        frozen["configs"]["momentum"]["turnover_limit"] = 0.3
+        train.FROZEN.write_text(json.dumps(frozen))
+        self.run_after_close(1000)
+        self.assertIn("trades at most 60% of the account", (self.book / "report.md").read_text())
+        self.run_after_close(1001)
+        trades = pd.read_csv(self.book / "trades_momentum.csv")
+        bought = (trades["shares"] * trades["price"]).sum()
+        self.assertTrue(500_000 < bought < 610_000, bought)
+
+    def test_an_edited_past_entry_stops_the_record(self):
+        self.run_after_close(1000)
+        self.run_after_close(1001)
+        path = self.book / "log.jsonl"
+        path.write_text(path.read_text().replace("synthetic", "edited", 1))
+        with self.assertRaises(SystemExit):
+            self.run_after_close(1002)
+
+    def test_a_changed_strategy_needs_a_new_record(self):
+        self.run_after_close(1000)
+        train.FROZEN.write_text(train.FROZEN.read_text().replace('"top": 3', '"top": 4'))
+        with self.assertRaises(SystemExit):
+            self.run_after_close(1001)
+
+    def test_a_signal_written_after_the_next_open_is_counted_apart(self):
+        self.run_after_close(1000, hours=10 + 96)  # written four days later
+        self.run_after_close(1001)  # the data now shows when the market next opened
+        self.assertIn("after the next open: 1", (self.book / "report.md").read_text())
+
+    def test_refitting_gives_the_scores_the_search_produced(self):
+        self.run_after_close(1000)
+        data = evaluate.Data(self.cache)
+        year = pd.Timestamp(self.days[999]).year
+        stored = evaluate.predictions(data, 20, [year])
+        date = stored["date"].max()
+        params = json.loads((self.book / "models.json").read_text())[str(year)]["params"]
+        scores, _ = paper.score(data, year, params, date)
+        expected = stored[stored["date"] == date].set_index("symbol")["ensemble"]
+        pd.testing.assert_series_equal(scores.sort_index(), expected.sort_index(), check_names=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
