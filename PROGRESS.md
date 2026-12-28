@@ -32,8 +32,8 @@ Baseline: 7 of 7 CTest tests pass; the published table reproduces to within roun
 - [x] 9. Analytics and benchmarks
 - [x] 10. Dashboard (`scripts/build_research.py`)
 - [x] 11. Paper trading (the daily job runs only once it is on `main`)
-- [ ] 12. CI, coverage, docs, final verification: done locally. CI has not run on GitHub, and the Python
-  code has no coverage measurement or lint.
+- [ ] 12. CI, coverage, docs, final verification: done locally, and CI passed on GitHub on 27 December
+  2026. The Python code still has no coverage measurement or lint.
 
 ## Result on 2018 to 2024 (design years, after charges and capital gains tax)
 

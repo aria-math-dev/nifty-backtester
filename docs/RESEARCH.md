@@ -305,7 +305,7 @@ fixed code has not been done.
 - 2025 to 2026 holds only 23 non-overlapping 20-day periods.
 - One market, one universe of 50 large companies, no shorting and no borrowing.
 - The Python code has tests but no coverage measurement, linter or type check.
-- The new CI and daily jobs have not yet run on GitHub.
+- CI has passed on GitHub, but the weekday paper job is new and its record is short.
 
 ## How mature is it
 
@@ -320,7 +320,7 @@ did not write the code.
 | Simulation | Detailed, with some charges assumed. |
 | Statistics | Corrects for the 22 portfolios tried, not for every model and horizon score. |
 | Engineering | C++ and Python are tested. Python quality checks are missing. |
-| Forward record | Written, one signal logged, not running yet. |
+| Forward record | Started on 24 December 2026. Too short to judge. |
 
 Overall: a research tool that reports a negative result honestly. It is not ready to manage money. To get
 closer it needs exchange data, a Treasury bill series, company figures with publication dates, a forward
