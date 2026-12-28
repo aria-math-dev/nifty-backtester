@@ -282,6 +282,39 @@ void files_load_and_results_are_written() {
     }
 }
 
+void two_assets_share_one_cash_balance() {
+    // 400 A and 800 B cost 80,000 plus 80. Sell both next morning for 84,000 less 84.
+    const auto m = market({{100, 110, 300}, {50, 50, 400}}, {kDates.begin(), kDates.begin() + 3});
+    bt::Schedule fees;
+    fees.add(kDates[0], "stt_buy_bps", 10);
+    fees.add(kDates[0], "stt_sell_bps", 10);
+    const auto r = bt::run_portfolio(m, {{kDates[0], {{"A", 0.4}, {"B", 0.4}}}, {kDates[1], {}}}, fees, small());
+    check(r.fills.size() == 4 && r.positions.empty(), "two buys and two sales");
+    check(near(r.days[1].cash, 19920, 0.005) && near(r.days[1].equity, 103920, 0.005), "shared cash and marks");
+    check(near(r.days[2].cash, 103836, 0.005) && near(r.days[2].equity, 103836, 0.005), "final cash after fees");
+}
+
+void invalid_input_is_rejected() {
+    const auto run = []() {
+        return bt::run_portfolio_cli({"--prices", "bad_prices.csv", "--targets", "bad_targets.csv",
+                                      "--costs", "empty_schedule.csv", "--out", "."});
+    };
+    std::ofstream("empty_schedule.csv") << "from,name,value\n";
+    std::ofstream("bad_prices.csv") << "date,symbol,open,high,low,close,volume,factor,dividend\n";
+    std::ofstream("bad_targets.csv") << "date,symbol,weight\n2020-01-01,A,0.2\n2020-01-01,A,0.3\n";
+    check(run() != 0, "empty prices");
+    std::ofstream("bad_prices.csv", std::ios::app) << "2020-01-01,A,10,10,10,10,100,1,0\n";
+    check(run() != 0, "duplicate weights");
+    std::ofstream("bad_targets.csv") << "date,symbol,weight\n";
+    check(run() == 0, "cash only with no targets");
+    std::ofstream("bad_prices.csv", std::ios::app) << "2020-01-01,A,10,10,10,10,100,1,0\n";
+    check(run() != 0, "duplicate prices");
+    for (const char* path : {"bad_targets.csv", "bad_prices.csv", "empty_schedule.csv", "holdings.csv",
+                             "summary.csv", "equity.csv", "trades.csv"}) {
+        std::remove(path);
+    }
+}
+
 void reports_what_is_still_held() {
     const auto r = bt::run_portfolio(market({{100, 110, 120}, {50, 50, 50}}, {kDates.begin(), kDates.begin() + 3}),
                                      {{"2020-01-01", {{"A", 0.5}}}}, {}, small());
@@ -309,6 +342,8 @@ int main() {
     shares_that_stop_trading_are_cashed_out();
     selling_up_at_the_end_costs_something();
     reports_what_is_still_held();
+    two_assets_share_one_cash_balance();
+    invalid_input_is_rejected();
     files_load_and_results_are_written();
     if (failures) {
         std::printf("%d checks failed\n", failures);

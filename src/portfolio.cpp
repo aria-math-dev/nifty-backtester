@@ -19,7 +19,8 @@ constexpr std::size_t kWindow = 20;     // days used for average volume and vola
 constexpr double kLockedMove = 0.045;   // a range-less day this far from yesterday cannot be traded
 
 // Reads the named columns of a CSV file, in the order asked for.
-std::vector<std::vector<std::string>> read_table(const std::string& path, const std::vector<std::string>& names) {
+template <typename Consumer>
+void each_row(const std::string& path, const std::vector<std::string>& names, Consumer consume) {
     std::ifstream file(path);
     if (!file) throw std::runtime_error("cannot open " + path);
     std::string line;
@@ -33,20 +34,21 @@ std::vector<std::vector<std::string>> read_table(const std::string& path, const 
         }
         column.push_back(static_cast<std::size_t>(found - header.begin()));
     }
-    std::vector<std::vector<std::string>> rows;
+    std::vector<std::string> row;
+    row.reserve(column.size());
     while (std::getline(file, line)) {
         const std::vector<std::string> fields = split_fields(line);
         if (fields.empty()) continue;
-        std::vector<std::string> row;
+        row.clear();
         for (const std::size_t i : column) {
             if (i >= fields.size()) {
                 throw std::runtime_error(std::string(path).append(": short line: ").append(line));
             }
             row.push_back(fields[i]);
         }
-        rows.push_back(std::move(row));
+        consume(row);
     }
-    return rows;
+    if (file.bad()) throw std::runtime_error("read error in " + path);
 }
 
 double number(const std::string& text, double lowest, const std::string& what) {
@@ -266,6 +268,7 @@ private:
             for (const auto& c : charge) total += c.second;
         };
         price_order(shares);
+        if (buy && cash_ <= 0) return;
         if (buy && value + total > cash_) {
             shares = std::floor(shares * cash_ / (value + total));
             for (price_order(shares); shares > 0 && value + total > cash_; price_order(shares)) --shares;
@@ -433,34 +436,29 @@ double Schedule::at(const std::string& name, const std::string& date) const {
 
 Schedule Schedule::load(const std::string& path) {
     Schedule out;
-    for (const auto& row : read_table(path, {"from", "name", "value"})) {
+    each_row(path, {"from", "name", "value"}, [&](const auto& row) {
         day_number(row[0]);  // turns down a bad date
         out.add(row[0], row[1], number(row[2], 0, "value for " + row[1]));
-    }
+    });
     return out;
 }
 
 Market Market::load(const std::string& path) {
-    const auto rows = read_table(
-        path, {"date", "symbol", "open", "high", "low", "close", "volume", "factor", "dividend"});
-    std::set<std::string> dates, symbols;
-    for (const auto& row : rows) {
-        dates.insert(row[0]);
-        symbols.insert(row[1]);
-    }
-    Market market;
-    market.dates.assign(dates.begin(), dates.end());
-    market.symbols.assign(symbols.begin(), symbols.end());
-    for (const std::string& date : market.dates) day_number(date);
-    market.quotes.assign(market.symbols.size(), std::vector<Quote>(market.dates.size()));
-
-    const auto position = [](const std::vector<std::string>& sorted, const std::string& key) {
-        return static_cast<std::size_t>(std::lower_bound(sorted.begin(), sorted.end(), key) - sorted.begin());
+    // Intern dates and symbols once. Map iterators remain valid during insertion, so
+    // arbitrary input order needs neither a CSV string matrix nor a second parse.
+    using Index = std::map<std::string, std::size_t>;
+    struct Parsed {
+        Index::iterator date;
+        Index::iterator symbol;
+        Quote quote;
     };
-    for (const auto& row : rows) {
-        Quote& q = market.quotes[position(market.symbols, row[1])][position(market.dates, row[0])];
+    Index dates, symbols;
+    std::deque<Parsed> parsed;
+    each_row(path, {"date", "symbol", "open", "high", "low", "close", "volume", "factor", "dividend"},
+             [&](const auto& row) {
+        if (row[1].empty()) throw std::runtime_error("empty symbol in " + path);
         const std::string where = row[1] + " " + row[0];
-        if (q.traded) throw std::runtime_error("two rows for " + where);
+        Quote q;
         q.traded = true;
         q.open = number(row[2], 1e-9, "open for " + where);
         q.high = number(row[3], 1e-9, "high for " + where);
@@ -469,6 +467,24 @@ Market Market::load(const std::string& path) {
         q.volume = number(row[6], 0, "volume for " + where);
         q.factor = number(row[7], 1e-9, "factor for " + where);
         q.dividend = number(row[8], 0, "dividend for " + where);
+        parsed.push_back({dates.try_emplace(row[0], 0).first, symbols.try_emplace(row[1], 0).first, q});
+    });
+    if (parsed.empty()) throw std::runtime_error("no price rows in " + path);
+    Market market;
+    for (auto& date : dates) {
+        day_number(date.first);
+        date.second = market.dates.size();
+        market.dates.push_back(date.first);
+    }
+    for (auto& symbol : symbols) {
+        symbol.second = market.symbols.size();
+        market.symbols.push_back(symbol.first);
+    }
+    market.quotes.assign(symbols.size(), std::vector<Quote>(dates.size()));
+    for (const auto& row : parsed) {
+        Quote& q = market.quotes[row.symbol->second][row.date->second];
+        if (q.traded) throw std::runtime_error("two rows for " + row.symbol->first + " " + row.date->first);
+        q = row.quote;
     }
     return market;
 }
@@ -476,14 +492,18 @@ Market Market::load(const std::string& path) {
 Targets load_targets(const std::string& path) {
     Targets out;
     std::map<std::string, double> total;
-    for (const auto& row : read_table(path, {"date", "symbol", "weight"})) {
+    std::set<std::pair<std::string, std::string>> seen;
+    each_row(path, {"date", "symbol", "weight"}, [&](const auto& row) {
+        if (row[1].empty() || !seen.emplace(row[0], row[1]).second) {
+            throw std::runtime_error("empty or duplicate target on " + row[0] + " for " + row[1]);
+        }
         day_number(row[0]);
         const double weight = number(row[2], 0, "weight for " + row[1]);
         total[row[0]] += weight;
         if (total[row[0]] > 1 + 1e-6) throw std::runtime_error("weights above 1 on " + row[0]);
         auto& list = out[row[0]];
         if (row[1] != "CASH") list.emplace_back(row[1], weight);
-    }
+    });
     return out;
 }
 
@@ -561,9 +581,17 @@ int run_portfolio_cli(const std::vector<std::string>& args) {
             std::cerr << usage;
             return 2;
         }
+        if (!config.start.empty()) day_number(config.start);
+        if (!config.end.empty()) day_number(config.end);
+        if (!config.end.empty() && config.start > config.end) throw std::runtime_error("reversed date range");
+        if (config.capital <= 0 || config.turnover_limit > 1 || config.drawdown_limit > 1 ||
+            config.drawdown_scale > 1 || config.min_trade > 1) {
+            throw std::runtime_error("capital must be positive and shares must be in [0,1]");
+        }
         const Market market = Market::load(files["--prices"]);
         const PortfolioResult result =
             run_portfolio(market, load_targets(files["--targets"]), Schedule::load(files["--costs"]), config);
+        if (result.days.empty()) throw std::runtime_error("no trading sessions in the requested period");
         write_portfolio(result, files["--out"]);
         return 0;
     } catch (const std::exception& error) {
