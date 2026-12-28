@@ -1,6 +1,6 @@
 # The first target runs the simulator and local monitor without the ML packages.
 FROM python:3.13-slim-bookworm AS core
-RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ time tzdata \
+RUN apt-get update && apt-get install -y --no-install-recommends cmake make g++ time tzdata \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY CMakeLists.txt ./
@@ -11,7 +11,7 @@ COPY tests/ tests/
 COPY scripts/ scripts/
 COPY data/sample.csv data/sample.csv
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2 \
-    && ctest --test-dir build -R '^(tests|portfolio_tests)$' --output-on-failure
+    && ctest --test-dir build -R '^(tests|portfolio)$' --output-on-failure
 COPY research/ research/
 COPY site/ site/
 RUN mkdir out && chown -R 10001:10001 out research data
