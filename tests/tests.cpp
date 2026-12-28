@@ -171,6 +171,42 @@ void a_fixed_share_is_rebalanced() {
     check(t.trades.size() == 2 && !t.trades[1].is_buy, "sells back down to the share");
 }
 
+// The band only stops small changes to a position that exists. Going from all cash, or to all cash,
+// always trades, however small the change is. This pins that rule in both directions.
+void the_band_does_not_stop_leaving_or_entering_cash() {
+    const std::vector<bt::Bar> four = {
+        {"2020-01-01", 100, 106, 99, 105},
+        {"2020-01-02", 110, 116, 108, 115},
+        {"2020-01-03", 120, 126, 118, 125},
+        {"2020-01-04", 130, 136, 128, 135},
+    };
+    const double band = 0.05;
+    const double small = 0.03;  // inside the band on both sides
+
+    // all cash to 3%: bought at the second open although 3% is less than the band
+    Scripted enter({small, small, small, small});
+    const bt::Result in = bt::run_backtest(four, enter, kFree, 0, band);
+    check(!in.trades.empty() && in.trades[0].is_buy && near(in.trades[0].price, 110) &&
+              near(in.trades[0].units, small / 110),
+          "buys from all cash even when the change is inside the band");
+    check(in.trades.size() == 1, "and then holds, since drifting 3% is inside the band");
+
+    // 3% held, rule says 0%: sold out at the last open although 3% is less than the band
+    Scripted leave({small, small, 0.0, 0.0});
+    const bt::Result out = bt::run_backtest(four, leave, kFree, 0, band);
+    check(out.trades.size() == 2 && out.trades[0].is_buy && !out.trades[1].is_buy,
+          "sells out to all cash even when the change is inside the band");
+    check(out.trades.size() == 2 && near(out.trades[1].units, out.trades[0].units) &&
+              near(out.trades[1].price, 130),
+          "the whole position goes, at the open after the rule said zero");
+    check(near(out.equity.back(), 1 - small + small * 130 / 110), "and the rest is cash");
+
+    // control: the same 3% move between two held positions is left alone
+    Scripted nudge({0.5, 0.5, 0.53, 0.53});
+    check(bt::run_backtest(four, nudge, kFree, 0, band).trades.size() == 1,
+          "a change inside the band does not trade while a position is held");
+}
+
 void tax_uses_the_oldest_units_first() {
     const std::vector<bt::Bar> bars = {
         {"2020-05-01", 100, 100, 100, 100}, {"2020-05-04", 100, 100, 100, 100},
@@ -508,6 +544,7 @@ int main() {
     metrics_by_hand();
     dates_are_counted();
     a_fixed_share_is_rebalanced();
+    the_band_does_not_stop_leaving_or_entering_cash();
     tax_uses_the_oldest_units_first();
     sizes_by_volatility();
     options_are_checked();
