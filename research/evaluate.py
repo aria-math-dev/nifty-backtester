@@ -77,7 +77,10 @@ def simulate(prices, targets, start, end, *, drawdown=0.0, turnover=1.0, capital
                    "--costs", str(COSTS), "--out", folder, "--capital", str(capital), "--from", start,
                    "--to", end, "--turnover", str(turnover), "--dd-limit", str(drawdown),
                    "--cost-mult", str(cost_multiplier)] + (["--tax"] if tax else [])
-        subprocess.run(command, check=True, capture_output=True, text=True)
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True, timeout=300)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(f"portfolio simulator: {error.stderr.strip()}") from error
         equity = pd.read_csv(Path(folder, "equity.csv"), parse_dates=["date"]).set_index("date")
         trades = pd.read_csv(Path(folder, "trades.csv"), parse_dates=["date"])
         summary = dict(pd.read_csv(Path(folder, "summary.csv")).itertuples(index=False))

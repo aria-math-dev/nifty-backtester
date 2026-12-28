@@ -70,6 +70,26 @@ class Construction(unittest.TestCase):
         self.assertLess(out.sum(), 1)
 
 
+    def test_flat_or_unobserved_stocks_cannot_poison_the_whole_book(self):
+        panel = history()
+        panel["S0"], panel["S1"] = 0, np.nan
+        config = {"scheme": "inverse_vol", "top": 3, "max_weight": 0.5, "max_sector": 1,
+                  "max_corr": 1.01, "vol_target": None}
+        out = portfolio.weights(scores(), panel, SECTORS, config)
+        self.assertEqual(set(out.index), {"S2", "S3", "S4"})
+        self.assertAlmostEqual(out.sum(), 1)
+        self.assertTrue(portfolio.weights(scores(), panel * 0, SECTORS, config).empty)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            self.build(scheme="typo")
+
+    def test_negative_initial_risk_contribution(self):
+        cov = np.array([[1., -0.6, -0.6], [-0.6, 1., 0.1], [-0.6, 0.1, 1.]])
+        w = portfolio.risk_parity(cov)
+        self.assertTrue((w > 0).all())
+        self.assertAlmostEqual(w.sum(), 1)
+        np.testing.assert_allclose(w * (cov @ w), w @ cov @ w / 3, rtol=1e-6)
+
+
 class Schedule(unittest.TestCase):
     def test_targets_are_made_every_horizon_days_from_scores_known_that_day(self):
         dates = pd.bdate_range("2020-01-01", periods=300)

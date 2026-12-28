@@ -51,6 +51,9 @@ class Page(unittest.TestCase):
         holdout = json.loads((ROOT / "research" / "reports" / "holdout.json").read_text())
         for name in (holdout["selected"], "nifty50_tri"):
             self.assertIn(f"{holdout['strategies'][name]['total_return']:.1%}", text)
+        self.assertIn("Paper account", text)
+        self.assertIn("Awaiting open", text)
+        self.assertIn("of " + str(len(self.data()["paper"]["stocks"])) + " shares", text)
         self.assertIn("did not beat", text)
         self.assertNotRegex(text, r"\b(NaN|undefined|Infinity)\b")
 

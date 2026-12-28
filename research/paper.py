@@ -13,6 +13,8 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,8 @@ def year_settings(data, folder, year):
         train.run_year(data.rows, year, HORIZON, data.version, out, folder / "experiments.jsonl")
         facts = json.loads((out / f"h{HORIZON}_{year}.json").read_text())["models"]
         ran = {m: facts[m] for m in models.RANKERS if not facts[m].get("failed")}
+        if not ran:
+            raise ValueError("all ranking models failed validation")
         useful = {m: f["params"] for m, f in ran.items() if np.mean(f["inner_ic"]) > 0}
         known[str(year)] = {"params": useful or {m: f["params"] for m, f in ran.items()},
                             "searched_on_data": data.version}
@@ -77,6 +81,8 @@ def new_entry(data, folder, frozen, entries, lines, now):
     if entries and date <= pd.Timestamp(entries[-1]["signal_date"]):
         return None
     scores, trained_on = score(data, date.year, year_settings(data, folder, date.year), date)
+    if scores.empty or not np.isfinite(scores).all() or not scores.index.is_unique:
+        raise ValueError("expected one finite score per member")
     today = pd.DataFrame({"date": date, "symbol": scores.index, "ensemble": scores.to_numpy()})
     today = today.merge(data.momentum, on=["date", "symbol"], how="left")
     days = pd.DatetimeIndex(sorted(data.panel["date"].unique()))
@@ -283,7 +289,7 @@ def report(now):
               f"({drifted['scored_signals']} signals old enough)"]
     if now["restated"]:
         lines += ["", f"**{now['restated']} recorded values differ from today's replay by more than 0.5%:** "
-                      "past prices were restated at the source."]
+                      "see revisions.csv for the original and replayed values."]
     lines += ["", "## The record", "",
               f"Signals logged: {record['signals']}. Written after the next open: {record['late']} "
               f"(excluded from fills and scoring, including signals exactly at the open). Waiting for the next trading day to check: {record['waiting']}."]
@@ -291,6 +297,22 @@ def report(now):
 
 
 def run(folder=BOOK, now=None):
+    """Stage a complete replay first. Failed fits, simulations or reports leave the record alone."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as workspace:
+        stage = Path(workspace)
+        for name in ("log.jsonl", "history.csv", "experiments.jsonl", "models.json"):
+            if (folder / name).exists():
+                shutil.copyfile(folder / name, stage / name)
+        result = _run(stage, now)
+        # The scheduled job has one writer. Publish status last as the completion marker.
+        for item in sorted(stage.iterdir(), key=lambda p: p.name == "status.json"):
+            item.replace(folder / item.name)
+        return result
+
+
+def _run(folder, now):
     """Log the latest day's signal if it is new, then replay the accounts. Returns the new entry."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -302,6 +324,9 @@ def run(folder=BOOK, now=None):
         raise SystemExit(f"{log_path}: line {bad + 1} does not follow from the one before; the record was edited")
     entries = [json.loads(line) for line in lines]
     frozen_hash = digest(train.FROZEN.read_bytes())
+    dates = [e["signal_date"] for e in entries]
+    if dates != sorted(set(dates)):
+        raise SystemExit("paper signal dates must be unique and strictly increasing")
     if any(e["frozen_sha256"] != frozen_hash for e in entries):
         raise SystemExit("the frozen strategy changed since this record began; start a new record")
     data = evaluate.Data(evaluate.CACHE)
@@ -318,6 +343,7 @@ def run(folder=BOOK, now=None):
     for book, (_, trades, _) in books.items():
         trades.to_csv(folder / f"trades_{book}.csv", index=False, date_format="%Y-%m-%d")
     restated = remember(folder, books)
+    restated.to_csv(folder / "revisions.csv", index=False)
     now_is = status(data, frozen, entries, books, drift(data, entries), restated)
     (folder / "status.json").write_text(json.dumps(now_is, indent=1, allow_nan=False) + "\n")
     (folder / "report.md").write_text(report(now_is))

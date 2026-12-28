@@ -60,15 +60,37 @@ def cap(weights, groups, max_weight, max_sector):
 
 
 def risk_parity(cov):
-    w = 1 / np.sqrt(np.diag(cov))
+    """Keep the fast update for ordinary cases. A hedge can have negative marginal risk."""
+    diagonal = np.diag(cov)
+    if not np.isfinite(cov).all() or (diagonal < 0).any():
+        raise ValueError("invalid covariance")
+    if (diagonal == 0).any():
+        raise ValueError("risk parity requires positive variances")
+    w = 1 / np.sqrt(diagonal)
     w /= w.sum()
     for _ in range(2000):
         contribution = w * (cov @ w)
         if contribution.max() - contribution.min() < 1e-10 * contribution.mean():
             break
+        if (contribution <= 0).any():
+            return coordinate_parity(cov)
         w *= np.sqrt(contribution.mean() / contribution)
         w /= w.sum()
     return w
+
+
+def coordinate_parity(cov):
+    """Solve x_i (C x)_i = 1 by positive quadratic roots, then normalise."""
+    matrix = cov + np.eye(len(cov)) * np.max(np.diag(cov)) * 1e-10
+    x = 1 / np.sqrt(np.diag(matrix))
+    for _ in range(2000):
+        for i, a in enumerate(np.diag(matrix)):
+            b = matrix[i] @ x - a * x[i]
+            root = np.hypot(b, 2 * np.sqrt(a))
+            x[i] = 2 / (b + root) if b >= 0 else (root - b) / (2 * a)
+        if np.max(np.abs(x * (matrix @ x) - 1)) < 1e-8:
+            return x / x.sum()
+    raise ValueError("risk parity failed to converge")
 
 
 def optimise(objective, gradient, groups, max_weight, max_sector):
@@ -86,6 +108,13 @@ def optimise(objective, gradient, groups, max_weight, max_sector):
 
 def weights(scores, past, sectors, config):
     """Target weight for each chosen share. `scores` and `past` cover the day's candidates."""
+    if config["scheme"] not in SCHEMES:
+        raise ValueError("unknown weighting scheme")
+    scores = scores[np.isfinite(scores)]
+    if config["scheme"] in ("inverse_vol", "risk_parity"):
+        window = past.tail(63) if config["scheme"] == "inverse_vol" else past
+        vol = window[scores.index].std()
+        scores = scores[np.isfinite(vol) & (vol > 1e-12)]
     chosen = pick(scores, past, sectors, config)
     if not chosen:
         return pd.Series(dtype=float)
@@ -105,10 +134,13 @@ def weights(scores, past, sectors, config):
     elif scheme == "min_variance":
         w = optimise(lambda w: w @ cov @ w, lambda w: 2 * cov @ w, groups, max_weight, max_sector)
     else:
-        z = (scores - scores.mean()) / scores.std()
+        spread = scores.std()
+        z = (scores - scores.mean()) / spread if spread > 0 else scores * 0
         expected = ASSUMED_IC * np.sqrt(np.diag(cov)) * z[chosen].to_numpy()
         w = optimise(lambda w: RISK_AVERSION / 2 * w @ cov @ w - expected @ w,
                      lambda w: RISK_AVERSION * cov @ w - expected, groups, max_weight, max_sector)
+    if not np.isfinite(w).all():
+        raise ValueError("non-finite portfolio weights")
     w = cap(w, groups, max_weight, max_sector)
 
     if config["vol_target"]:
@@ -126,10 +158,11 @@ def targets(predictions, column, panel, sectors, config, exposure=None, downside
     the fifth of shares most likely to fall hard are left out.
     """
     returns = panel.pivot(index="date", columns="symbol", values="ret")
-    by_day = dict(tuple(predictions.groupby("date", sort=True)))
+    # Only materialise groups for the dates we will actually trade.
+    by_day = predictions.groupby("date", sort=True)
     rows = []
-    for date in list(by_day)[::config["every"]]:
-        day = by_day[date].set_index("symbol")
+    for date in sorted(by_day.indices)[::config["every"]]:
+        day = by_day.get_group(date).set_index("symbol")
         scores = day[column]
         if downside is not None:
             scores = scores[~(day[downside] > day[downside].quantile(0.8))]

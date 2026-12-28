@@ -92,6 +92,18 @@ class Paper(unittest.TestCase):
         logged = [json.loads(line) for line in (self.book / "experiments.jsonl").read_text().splitlines()]
         self.assertEqual({trial["fold"] for trial in logged}, {str(pd.Timestamp(self.days[999]).year)})
 
+    def test_failed_simulation_does_not_advance_the_log(self):
+        self.run_after_close(1000)
+        before = {p.name: p.read_bytes() for p in self.book.iterdir()}
+        with mock.patch.object(paper, "replay", side_effect=RuntimeError("simulation failed")):
+            with self.assertRaisesRegex(RuntimeError, "simulation failed"):
+                self.run_after_close(1001)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.book.iterdir()})
+        self.run_after_close(1001)
+        self.assertEqual(len(self.entries()), 2)
+        status = json.loads((self.book / "status.json").read_text())
+        self.assertAlmostEqual(status["tri_since_start"], self.bench.tri.iloc[1000] / self.bench.tri.iloc[999] - 1)
+
     def test_same_data_adds_nothing(self):
         self.run_after_close(1000)
         self.assertIsNone(self.run_after_close(1000))

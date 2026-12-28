@@ -83,8 +83,12 @@ def run_year(rows, year, horizon, version, out_dir, log_path, families=None):
     """Train every family for one test year and save its predictions and facts."""
     target = out_dir / f"h{horizon}_{year}.parquet"
     facts_file = target.with_suffix(".json")
-    if target.exists() and json.loads(facts_file.read_text())["version"] == version:
-        return
+    if target.is_file() and facts_file.is_file():
+        try:
+            if json.loads(facts_file.read_text()).get("version") == version:
+                return
+        except json.JSONDecodeError:
+            log.warning("Rebuilding incomplete prediction metadata for %s", target.name)
     fold = splits.walk_forward(rows, years=[year], horizon=horizon)[0]
     out = rows.iloc[fold.test][["date", "symbol"]].reset_index(drop=True)
     facts = {"version": version, "year": year, "horizon": horizon, "train_rows": len(fold.train),
@@ -104,8 +108,14 @@ def run_year(rows, year, horizon, version, out_dir, log_path, families=None):
     guess, inner = per_stock(rows, fold, horizon, log_path, version)
     out["per_stock"] = guess
     facts["models"]["per_stock"] = {"inner_ic": [inner] if np.isfinite(inner) else []}
-    out.to_parquet(target, index=False)
-    facts_file.write_text(json.dumps(facts, indent=1))
+    pending = target.with_suffix(".parquet.tmp")
+    metadata = facts_file.with_suffix(".json.tmp")
+    out.to_parquet(pending, index=False)
+    metadata.write_text(json.dumps(facts, indent=1, allow_nan=False))
+    # Stale metadata must never validate new predictions after an interrupted replacement.
+    facts_file.unlink(missing_ok=True)
+    pending.replace(target)
+    metadata.replace(facts_file)
 
 
 def main(argv=None):

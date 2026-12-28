@@ -34,6 +34,15 @@
   p, li { max-width: 68ch; }
   p { margin: 6px 0; }
   .muted { color: var(--muted); }
+  .paper-summary { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+     padding: 16px 0; border-bottom: 1px solid var(--grid); }
+  .paper-summary div { display: grid; gap: 4px; }
+  .paper-summary span, .filters { font: 14px/1.5 system-ui, sans-serif; color: var(--muted); }
+  .paper-summary strong { font-size: 23px; line-height: 1.2; }
+  .filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+  .filters input[type=search] { padding: 7px; color: var(--ink); background: var(--page);
+     max-width: 100%; font: inherit; border: 1px solid var(--muted); border-radius: 4px; }
+  #recordWarning { padding-left: 12px; border-left: 3px solid var(--s1); }
   #verdict { font-size: 19px; }
   .top { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
   .top, .controls, .legend, table, svg text, .tip, button, .bars {
@@ -153,6 +162,8 @@
   <p><button type="button" class="download" data-csv="trades">Download every trade</button></p>
 
   <h2>Forward record, on paper</h2>
+  <div class="paper-summary" id="paperSummary"></div>
+  <p id="recordWarning" role="status" hidden></p>
   <p id="paperIntro" class="muted"></p>
   <div id="paper">
     <div class="scroll" tabindex="0" role="region" aria-label="Paper accounts"><table id="accounts"></table></div>
@@ -164,8 +175,13 @@
     <div id="orders"></div>
     <h3>Index members on the last signal date</h3>
     <p class="muted">Score is the model ensemble's rank from 0 to 1. It is a ranking, not a forecast of return.</p>
+    <div class="filters">
+      <input type="search" aria-label="Filter by share or sector" id="stockQuery" placeholder="Share or sector">
+      <label><input type="checkbox" id="inTarget"> Target weights above zero</label>
+      <span id="matchCount" role="status"></span>
+    </div>
     <div class="scroll tall" tabindex="0" role="region" aria-label="Members"><table id="stocks" class="sticky"></table></div>
-    <p><button type="button" class="download" data-csv="stocks">Download this table</button></p>
+    <p><button type="button" class="download" data-csv="stocks">Download all members</button></p>
     <h3>How the chosen account's shares move together</h3>
     <p class="muted">Correlation of daily returns over the past year.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Correlation of holdings"><table id="held"></table></div>
@@ -183,7 +199,7 @@
     <li>Sectors were assigned by hand, and there are no point-in-time company accounts or news.</li>
     <li>Nothing here is investment advice, and past results do not say what comes next.</li>
   </ul>
-  <footer><p>Built from the committed reports. <a href="https://github.com/aria-math-dev/nifty-backtester">Source and method</a></p></footer>
+  <footer><p>Maintained by <a href="https://github.com/aria-math-dev">@aria-math-dev</a> with AI assistance. <a href="https://github.com/aria-math-dev/nifty-backtester">Source and method</a></p></footer>
 </main>
 
 <script type="application/json" id="data">/*DATA*/</script>
@@ -584,6 +600,22 @@ function forward() {
     return;
   }
   const r = p.record, f = p.freshness;
+  const selected = p.accounts.find(a => a.book === p.selected);
+  const metrics = [["Paper account", rupees(selected.value)], ["Since start", pct(selected.since_start, 2)],
+    ["Worst fall", pct(selected.worst_fall, 2)], ["Awaiting open", r.waiting], ["Late signals", r.late]];
+  for (const [label, value] of metrics) {
+    const cell = el("div", {}, $("paperSummary"));
+    el("span", { textContent: label }, cell);
+    el("strong", { textContent: value }, cell);
+  }
+  const warnings = [];
+  const age = Math.floor((Date.now() - Date.parse(f.share_prices_to + "T00:00:00+05:30")) / 86400000);
+  if (age > 7) warnings.push("Share prices are " + age + " calendar days old. Check the paper job.");
+  if (f.total_return_to < f.share_prices_to) warnings.push("The total return index trails the share data.");
+  if (r.late) warnings.push(r.late + " late signal(s). Check the log for timing gaps.");
+  if (p.restated) warnings.push("Some account values differ from the original record.");
+  $("recordWarning").hidden = !warnings.length;
+  $("recordWarning").textContent = warnings.join(" ");
   const written = new Date(r.made_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric",
     hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
   $("paperIntro").textContent = `Virtual money, no broker. Started ${niceDate(p.started)}. Latest signal from data to ` +
@@ -625,8 +657,17 @@ function forward() {
     el("p", { textContent: `${name(book)}, target weights: ${weights || "all cash"}.` +
       (limit < 1 ? ` It trades at most ${pct(2 * limit, 0)} of the account at one rebalance.` : "") }, orders);
   }
-  table($("stocks"), ["Share", "Sector", "Score", "12-month momentum", "Volatility, 3 months", "Target weight"],
-    p.stocks.map(s => [s.symbol, s.sector, num(s.score), pct(s.momentum_12_1), pct(s.volatility_63), pct(s.target_weight)]));
+  function filterStocks() {
+    const query = $("stockQuery").value.trim().toLowerCase();
+    const visible = p.stocks.filter(s => (s.symbol + " " + s.sector).toLowerCase().includes(query)
+      && (!$("inTarget").checked || s.target_weight > 0));
+    $("matchCount").textContent = visible.length + " of " + p.stocks.length + " shares";
+    table($("stocks"), ["Share", "Sector", "Score", "12-month momentum", "Volatility, 3 months", "Target weight"],
+      visible.map(s => [s.symbol, s.sector, num(s.score), pct(s.momentum_12_1), pct(s.volatility_63), pct(s.target_weight)]));
+  }
+  $("stockQuery").addEventListener("input", filterStocks);
+  $("inTarget").addEventListener("change", filterStocks);
+  filterStocks();
   heat($("held"), p.correlation.symbols, p.correlation.matrix);
   const drift = $("drift"), d = p.drift;
   const far = Object.entries(d.market_outside_training).filter(([, share]) => share > 0.2);
@@ -637,7 +678,7 @@ function forward() {
     "Inputs measured against the total return index are missing on days its source has not published." }, drift);
   el("li", { textContent: d.live_ic === null ? "Live ranking skill: not yet known; no eligible signal has a usable outcome yet."
     : `Live ranking skill: ${num(d.live_ic, 3)} over ${d.scored_signals} signals.` }, drift);
-  if (p.restated) el("li", { textContent: `${p.restated} recorded values changed because past prices were restated at the source.` }, drift);
+  if (p.restated) el("li", { textContent: `${p.restated} recorded values differ from the replay by over 0.5%. The chart retains original values.` }, drift);
 }
 
 const CSV = {
