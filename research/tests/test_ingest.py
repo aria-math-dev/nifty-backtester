@@ -47,7 +47,7 @@ class Ingest(unittest.TestCase):
             self.file("prices/index", "changed")
             with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
                 sources.fetch(self.raw, sources=config, only=["prices"])
-            self.assertEqual(json.loads((self.raw / "manifest.json").read_text()), first)
+            self.assertEqual(json.loads((self.raw / "manifest.json").read_text()), second)
             latest = sources.fetch(self.raw, latest=True, sources=config, only=["prices"])
             self.assertNotEqual(first["prices"]["sha256"], latest["prices"]["sha256"])
             with self.assertRaisesRegex(RuntimeError, "none of"):
