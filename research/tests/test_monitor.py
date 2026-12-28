@@ -1,0 +1,86 @@
+"""Exercise the offline monitor on a copy of the repository's paper snapshot."""
+import datetime as dt
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import tempfile
+import threading
+import http.client
+import unittest
+
+from research import monitor
+
+
+class Monitor(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        for name in ("log.jsonl", "status.json", "history.csv"):
+            shutil.copyfile(monitor.ROOT / "paper" / name, self.folder / name)
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        monitor.refresh(self.folder, self.db)
+        self.snapshot = monitor.response(self.db, "/v1/status")[1]
+        self.day = dt.date.fromisoformat(self.snapshot["data_to"])
+
+    def test_get_over_loopback(self):
+        # Keep SQLite on the server's thread. The client is the only worker.
+        with monitor.HTTPServer(("127.0.0.1", 0), monitor.Handler) as httpd:
+            httpd.db = self.db
+            httpd.timeout = 5
+            replies = []
+
+            def fetch():
+                client = http.client.HTTPConnection(*httpd.server_address, timeout=5)
+                try:
+                    client.request("GET", "/v1/status")
+                    reply = client.getresponse()
+                    replies.append((reply.status, json.loads(reply.read())))
+                finally:
+                    client.close()
+
+            worker = threading.Thread(target=fetch)
+            worker.start()
+            httpd.handle_request()
+            worker.join(timeout=6)
+            self.assertEqual(replies, [(200, self.snapshot)])
+
+    def test_idempotent_and_local_routes(self):
+        history = monitor.response(self.db, "/v1/history")
+        monitor.refresh(self.folder, self.db)
+        self.assertEqual(history, monitor.response(self.db, "/v1/history"))
+        self.assertEqual(monitor.response(self.db, "/health", self.day)[0], 200)
+        for age in (-1, 8):
+            self.assertEqual(monitor.response(self.db, "/health", self.day + dt.timedelta(days=age))[0], 503)
+        self.assertEqual(monitor.response(self.db, "/../README.md")[0], 404)
+
+    def test_failed_refresh_keeps_old_snapshot(self):
+        path = self.folder / "history.csv"
+        path.write_text(path.read_text().replace("1000000", "999999", 1))
+        with self.assertRaisesRegex(ValueError, "history"):
+            monitor.refresh(self.folder, self.db)
+        self.assertEqual(self.snapshot, monitor.response(self.db, "/v1/status")[1])
+
+    def test_growth_then_rewrite_of_last_signal(self):
+        log = self.folder / "log.jsonl"
+        lines = log.read_text().splitlines()
+        new = json.loads(lines[-1])
+        tomorrow = str(self.day + dt.timedelta(days=1))
+        new.update(seq=len(lines), prev=hashlib.sha256(lines[-1].encode()).hexdigest(),
+                   made_at=tomorrow + "T12:00:00Z", signal_date=tomorrow)
+        lines.append(json.dumps(new))
+        log.write_text("\n".join(lines) + "\n")
+        self.snapshot.update(data_to=tomorrow)
+        self.snapshot["record"].update(signals=len(lines), made_at=new["made_at"], signal_date=tomorrow)
+        (self.folder / "status.json").write_text(json.dumps(self.snapshot))
+        with (self.folder / "history.csv").open("a") as stream:
+            for account in self.snapshot["accounts"]:
+                stream.write(f"{tomorrow},{account['book']},1000001\n")
+        monitor.refresh(self.folder, self.db)
+        lines[-1] = json.dumps({**new, "scores": {}})
+        log.write_text("\n".join(lines) + "\n")
+        with self.assertRaisesRegex(ValueError, "rewritten"):
+            monitor.refresh(self.folder, self.db)

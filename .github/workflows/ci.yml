@@ -53,6 +53,16 @@ jobs:
           mkdir corpus && head -20 data/sample.csv > corpus/seed.csv
           ./fuzz -max_total_time=30 -max_len=600 corpus
 
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - run: docker build --target core -t nifty-core .
+      - run: docker run --rm --network none nifty-core
+
   research:
     runs-on: ubuntu-latest
     timeout-minutes: 20
