@@ -3,7 +3,7 @@ name: paper trading record
 # and keeps the record on its own branch, where only new lines may be added.
 on:
   schedule:
-    - cron: "43 14 * * 1-5"  # 20:13 IST on weekdays, after the exchange has published the day
+    - cron: "37 22 * * 1-5"  # 04:07 IST Tuesday to Saturday: the price files arrive after midnight, and a signal must be written before the 09:15 open
   workflow_dispatch:
 permissions:
   contents: read
