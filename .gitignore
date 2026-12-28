@@ -12,3 +12,6 @@ __pycache__/
 
 # research data and generated outputs
 data/cache/
+.coverage
+.ruff_cache/
+.mypy_cache/
