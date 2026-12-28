@@ -34,7 +34,7 @@ class Ingest(unittest.TestCase):
         def fake(folder, command, *args):
             if command == "init":
                 (folder / ".git").mkdir()
-            return "abc"
+            return "" if command == "status" else "abc"
 
         with patch.object(sources, "git", side_effect=fake) as git:
             first = sources.fetch(self.raw, sources=config, only=["prices"])
@@ -45,10 +45,47 @@ class Ingest(unittest.TestCase):
             self.assertFalse(any(c.args[1] == "fetch" for c in git.call_args_list))
             self.assertEqual(first["prices"]["sha256"], second["prices"]["sha256"])
             self.file("prices/index", "changed")
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                sources.fetch(self.raw, sources=config, only=["prices"])
+            self.assertEqual(json.loads((self.raw / "manifest.json").read_text()), first)
             latest = sources.fetch(self.raw, latest=True, sources=config, only=["prices"])
             self.assertNotEqual(first["prices"]["sha256"], latest["prices"]["sha256"])
             with self.assertRaisesRegex(RuntimeError, "none of"):
                 sources.fetch(self.raw, sources=config, only=["skip"])
+
+    def test_pinned_source_checks_checkout_and_worktree(self):
+        self.file("prices/index", "fixture")
+        spec = dict(url="fixture", commit="abc", paths=["index"], what="synthetic", terms="test")
+        config = self.file("sources.json", json.dumps({"prices": spec}))
+        head = "abc"
+        status = ""
+        checkout_works = True
+
+        def fake(folder, command, *args):
+            nonlocal head
+            if command == "init":
+                (folder / ".git").mkdir()
+            elif command == "checkout" and checkout_works:
+                head = "abc"
+            elif command == "status":
+                return status
+            return head
+
+        with patch.object(sources, "git", side_effect=fake) as git:
+            first = sources.fetch(self.raw, sources=config)
+            head = "wrong"
+            git.reset_mock()
+            second = sources.fetch(self.raw, sources=config)
+            self.assertTrue(any(c.args[1] == "fetch" for c in git.call_args_list))
+            self.assertEqual(first["prices"]["sha256"], second["prices"]["sha256"])
+            head = "wrong"
+            checkout_works = False
+            with self.assertRaisesRegex(RuntimeError, "expected pinned commit"):
+                sources.fetch(self.raw, sources=config)
+            head = "abc"
+            status = "?? index/extra"
+            with self.assertRaisesRegex(RuntimeError, "modified or untracked"):
+                sources.fetch(self.raw, sources=config)
 
     def test_git_reports_fetch_failures(self):
         with patch.object(subprocess, "run") as run:

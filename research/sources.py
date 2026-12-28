@@ -41,24 +41,36 @@ def fetch(raw, latest=False, sources=SOURCES, only=None):
         if only and name not in only:
             continue
         folder = raw / name
-        if not (folder / ".git").exists():
+        initialized = (folder / ".git").exists()
+        if not initialized:
             folder.mkdir(exist_ok=True)
             git(folder, "init", "-q")
             git(folder, "remote", "add", "origin", spec["url"])
         commit = "HEAD" if latest else spec["commit"]
         have = manifest.get(name, {})
-        if latest or have.get("commit") != spec["commit"] or have.get("paths") != spec["paths"]:
+        cached = (initialized and not latest and have.get("commit") == spec["commit"]
+                  and have.get("paths") == spec["paths"] and have.get("url") == spec["url"])
+        if not cached or git(folder, "rev-parse", "HEAD") != spec["commit"]:
             log.info("fetching %s", name)
             git(folder, "sparse-checkout", "set", "--no-cone", *("/" + p for p in spec["paths"]))
             git(folder, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
             git(folder, "checkout", "-q", "--force", "FETCH_HEAD")
+        actual = git(folder, "rev-parse", "HEAD")
+        if not latest and actual != spec["commit"]:
+            raise RuntimeError(f"{name}: expected pinned commit {spec['commit']}, got {actual}")
         files = [p for path in spec["paths"] for p in _files(folder / path)]
         if not files:
             raise RuntimeError(f"{name}: none of {spec['paths']} exists at {commit}")
+        checksum = digest(files)
+        if not latest:
+            if git(folder, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", *spec["paths"]):
+                raise RuntimeError(f"{name}: pinned source files are modified or untracked; use a clean source cache")
+            if cached and have.get("sha256") != checksum:
+                raise RuntimeError(f"{name}: pinned source checksum mismatch; use a clean source cache")
         manifest[name] = {
-            "url": spec["url"], "commit": git(folder, "rev-parse", "HEAD"), "paths": spec["paths"],
+            "url": spec["url"], "commit": actual, "paths": spec["paths"],
             "files": len(files),
-            "sha256": digest(files), "what": spec["what"], "terms": spec["terms"],
+            "sha256": checksum, "what": spec["what"], "terms": spec["terms"],
             "fetched_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         }
         manifest_path.write_text(json.dumps(manifest, indent=1))

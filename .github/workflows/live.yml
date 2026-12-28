@@ -21,6 +21,7 @@ concurrency:
   group: results-branch  # the forward record lives there
 jobs:
   build:  # runs downloaded packages, so its token can only read
+    if: github.ref == 'refs/heads/main'
     # a fixed system image here: a new one should break a test run first, not the live page
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -81,6 +82,7 @@ jobs:
           path: out/site
 
   publish:  # holds the write token and installs nothing
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 10

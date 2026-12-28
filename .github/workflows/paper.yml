@@ -11,6 +11,7 @@ concurrency:
   group: paper-record
 jobs:
   record:  # runs downloaded packages, so its token can only read
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -46,6 +47,7 @@ jobs:
           if-no-files-found: error
 
   publish:  # holds the write token and installs nothing
+    if: github.ref == 'refs/heads/main'
     needs: record
     runs-on: ubuntu-26.04
     timeout-minutes: 5
