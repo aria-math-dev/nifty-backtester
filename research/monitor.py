@@ -90,6 +90,7 @@ def response(db, path, today=None):
     if state["restated"]:
         issues.append("replay differs from recorded history")
     return (503 if age < 0 or age > 7 else 200), {
+        "predictor": state.get("predictor", "ensemble"),
         "data_to": state["data_to"], "age_days": age, "signals": state["record"]["signals"],
         "issues": issues, "sources": state["freshness"]}
 
@@ -108,11 +109,14 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--folder", type=Path, default=ROOT / "paper")
-    parser.add_argument("--db", type=Path, default=ROOT.parent / "out" / "paper.sqlite")
+    current = ROOT / "paper-xgboost"
+    parser.add_argument("--folder", type=Path, default=current if (current / "status.json").exists() else ROOT / "paper")
+    parser.add_argument("--db", type=Path)
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    if args.db is None:
+        args.db = ROOT.parent / "out" / f"{args.folder.name}.sqlite"
     args.db.parent.mkdir(exist_ok=True, parents=True)
     db = sqlite3.connect(args.db)
     try:

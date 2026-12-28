@@ -18,7 +18,8 @@ class Page(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         out = Path(cls.folder.name, "research.html")
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "build_research.py"), "--out", str(out)], check=True,
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "build_research.py"), "--out", str(out),
+                        "--paper", str(ROOT / "research" / "paper")], check=True,
                        capture_output=True)
         cls.html = out.read_text()
         cls.out = out

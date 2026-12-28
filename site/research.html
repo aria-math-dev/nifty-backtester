@@ -175,7 +175,7 @@
     <h3>Orders for the next open</h3>
     <div id="orders"></div>
     <h3>Index members on the last signal date</h3>
-    <p class="muted">Score is the model ensemble's rank from 0 to 1. It is a ranking, not a forecast of return.</p>
+    <p class="muted">Score is the paper predictor’s rank from 0 to 1. It is a ranking, not a forecast of return.</p>
     <div class="filters">
       <input type="search" aria-label="Filter by share or sector" id="stockQuery" placeholder="Share or sector">
       <label><input type="checkbox" id="inTarget"> Target weights above zero</label>
@@ -601,8 +601,11 @@ function forward() {
     return;
   }
   const r = p.record, f = p.freshness;
+  const predictor = name(p.predictor || "ensemble");
+  const accountName = key => key === "rule_momentum" ? name(key)
+    : key === "turnover_limit_30" ? predictor + ", turnover capped" : predictor;
   const selected = p.accounts.find(a => a.book === p.selected);
-  const metrics = [["Paper account", rupees(selected.value)], ["Since start", pct(selected.since_start, 2)],
+  const metrics = [["Predictor", predictor], ["Paper account", rupees(selected.value)], ["Since start", pct(selected.since_start, 2)],
     ["Worst fall", pct(selected.worst_fall, 2)], ["Awaiting open", r.waiting], ["Late signals", r.late]];
   for (const [label, value] of metrics) {
     const cell = el("div", {}, $("paperSummary"));
@@ -632,18 +635,18 @@ function forward() {
   }
   table($("accounts"), ["Account", "Value", "Last day", "Since start", "Max fall"], p.accounts.map(a => ({
     className: a.book === p.selected ? "chosen" : "",
-    cells: [name(a.book), rupees(a.value), pct(a.last_day, 2), pct(a.since_start, 2), pct(a.worst_fall)] })));
+    cells: [accountName(a.book), rupees(a.value), pct(a.last_day, 2), pct(a.since_start, 2), pct(a.worst_fall)] })));
   const days = [...new Set(p.history.map(h => h[0]))].sort();
   if (days.length > 1) {
     const series = p.accounts.map(a => {
       const byDay = new Map(p.history.filter(h => h[1] === a.book).map(h => [h[0], h[2]]));
-      return { key: a.book, name: name(a.book), values: days.map(d => byDay.get(d) ?? null), ...styled(a.book, p.selected) };
+      return { key: a.book, name: accountName(a.book), values: days.map(d => byDay.get(d) ?? null), ...styled(a.book, p.selected) };
     });
     lineChart($("paperEquity"), days, series, v => "₹" + (v / 1e5).toFixed(2) + " L", 220);
   } else {
     el("p", { className: "muted", textContent: "The first orders fill at the next open. The chart starts after that day." }, $("paperEquity"));
   }
-  $("holdingsTitle").textContent = `Held by ${name(p.selected)}`;
+  $("holdingsTitle").textContent = `Held by ${accountName(p.selected)}`;
   if (p.holdings.length) {
     table($("holdings"), ["Share", "Shares", "Value"], p.holdings.map(h => [h.symbol, String(h.shares), rupees(h.value)]));
   } else {
@@ -655,7 +658,7 @@ function forward() {
   for (const [book, target] of books) {
     const limit = p.accounts.find(a => a.book === book).turnover_limit;
     const weights = Object.entries(target).sort((a, b) => b[1] - a[1]).map(([s, w]) => `${s} ${pct(w)}`).join(", ");
-    el("p", { textContent: `${name(book)}, target weights: ${weights || "all cash"}.` +
+    el("p", { textContent: `${accountName(book)}, target weights: ${weights || "all cash"}.` +
       (limit < 1 ? ` It trades at most ${pct(2 * limit, 0)} of the account at one rebalance.` : "") }, orders);
   }
   function filterStocks() {

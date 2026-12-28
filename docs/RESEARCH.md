@@ -238,6 +238,8 @@ depository charge and a 31.2% dividend tax rate.
 
 ### Paper trading
 
+The [new forward run](DEPLOYMENT.md#xgboost-paper-run) uses XGBoost alone. The ensemble rows in this study remain historical. Model changes start separate records.
+
 `python -m research.paper` logs the day's scores and weights with a hash of the line before, then replays
 virtual accounts of Rs 10 lakh from that log. Since the reliability update, a decision recorded at or after the next observed 09:15 IST open
 is logged but excluded from replay, rebalance scheduling and forward scoring. It

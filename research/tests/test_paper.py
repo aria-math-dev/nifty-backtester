@@ -64,7 +64,7 @@ class Paper(unittest.TestCase):
     def run_after_close(self, count, hours=10):
         self.have(count)
         day = pd.Timestamp(self.days[count - 1])
-        return paper.run(self.book, now=day.tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16 + hours - 10))
+        return paper.run(self.book, model="ensemble", now=day.tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16 + hours - 10))
 
     def entries(self):
         return [json.loads(line) for line in (self.book / "log.jsonl").read_text().splitlines()]
@@ -114,6 +114,44 @@ class Paper(unittest.TestCase):
         self.assertEqual(len(self.entries()), 2)
         status = json.loads((self.book / "status.json").read_text())
         self.assertAlmostEqual(status["tri_since_start"], self.bench.tri.iloc[1000] / self.bench.tri.iloc[999] - 1)
+
+    def test_default_uses_only_xgboost_and_refuses_to_mix_histories(self):
+        now = pd.Timestamp(self.days[999]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16)
+        self.assertEqual(paper.record_folder(paper.DEFAULT_MODEL).name, "paper-xgboost")
+        with mock.patch.object(train, "run_year", side_effect=AssertionError("full ensemble training")):
+            entry = paper.run(self.book, now=now)
+        self.assertEqual(entry["predictor"], "xgboost")
+        self.assertEqual(json.loads((self.book / "status.json").read_text())["predictor"], "xgboost")
+        params = json.loads((self.book / "models.json").read_text())[str(now.year)]["params"]
+        self.assertEqual(list(params), ["xgboost"])
+        self.assertTrue(entry["targets"]["models"])
+        self.assertTrue(entry["targets"]["momentum"])
+        self.assertEqual(set(entry["scores"]), set(SYMBOLS))
+        # Check the actual test-year predictions, independently of the status label.
+        data = evaluate.Data(self.cache, inputs=paper.carry_index)
+        rows = data.rows
+        fold = paper.splits.walk_forward(rows, years=[now.year], horizon=20)[0]
+        x = rows[models.FEATURES].to_numpy(float)
+        regressor, _ = models._fit("xgboost", params["xgboost"], x,
+                                   rows["excess_20"].to_numpy(float), fold.train)
+        latest = rows["date"] == rows["date"].max()
+        raw = regressor.predict(x[latest.to_numpy()])
+        ranks = pd.Series(raw, index=rows.loc[latest, "symbol"]).rank(pct=True)
+        self.assertEqual(entry["scores"], {s: round(v, 5) for s, v in ranks.items()})
+        before = (self.book / "log.jsonl").read_bytes()
+        with self.assertRaisesRegex(SystemExit, "predictor changed"):
+            paper.run(self.book, model="ensemble", now=now)
+        self.assertEqual(before, (self.book / "log.jsonl").read_bytes())
+        self.have(1001)
+        with mock.patch.object(models, "fit_fold", side_effect=AssertionError("unexpected retuning")):
+            paper.run(self.book, now=pd.Timestamp(self.days[1000]).tz_localize("Asia/Kolkata") + pd.Timedelta(hours=16))
+        self.assertFalse(pd.read_csv(self.book / "trades_models.csv").empty)
+
+    def test_single_model_failure_does_not_fall_back_to_ensemble(self):
+        with mock.patch.object(models, "fit_fold", return_value=None):
+            with self.assertRaisesRegex(ValueError, "failed validation"):
+                paper.run(self.book, model="xgboost")
+        self.assertFalse((self.book / "log.jsonl").exists())
 
     def test_same_data_adds_nothing(self):
         self.run_after_close(1000)

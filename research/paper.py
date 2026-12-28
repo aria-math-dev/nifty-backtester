@@ -1,7 +1,8 @@
 """Paper trading. Virtual money: there is no broker here and no order leaves this program.
 
     python -m research.get_data --latest   # after the market closes
-    python -m research.paper            # log today's signal, replay the accounts, write the report
+    python -m research.paper              # XGBoost, separate from earlier ensemble decisions
+    python -m research.paper --model ensemble --folder out/ensemble  # optional comparison
 
 The log is the record. Each line holds the scores and target weights made from data up to one day,
 when it was written, and the hash of the line before, so a later edit shows. Each account is replayed
@@ -22,6 +23,7 @@ import pandas as pd
 
 from research import evaluate, features, models, portfolio, regimes, splits, stats, train
 
+DEFAULT_MODEL = "xgboost"
 BOOK = train.ROOT / "paper"
 HORIZON = 20
 CAPITAL = 1_000_000
@@ -52,11 +54,22 @@ def broken_at(lines):
     return None
 
 
-def year_settings(data, folder, year):
+def year_settings(data, folder, year, model="ensemble"):
     """Each model's settings for one year: searched when the year begins, then kept."""
     path = folder / "models.json"
     known = json.loads(path.read_text()) if path.exists() else {}
     if str(year) not in known:
+        if model != "ensemble":
+            if model not in models.RANKERS:
+                raise ValueError(f"unknown ranking model {model}")
+            fold = splits.walk_forward(data.rows, years=[year], horizon=HORIZON)[0]
+            fit = models.fit_fold(data.rows, fold, model, HORIZON, models.FAMILIES[model][3],
+                                  folder / "experiments.jsonl", version=data.version)
+            if fit is None:
+                raise ValueError(f"{model} failed validation, no signal written")
+            known[str(year)] = {"params": {model: fit["params"]}, "searched_on_data": data.version}
+            path.write_text(json.dumps(known, indent=1, allow_nan=False) + "\n")
+            return known[str(year)]["params"]
         out = train.CACHE / "predictions"
         out.mkdir(parents=True, exist_ok=True)
         train.run_year(data.rows, year, HORIZON, data.version, out, folder / "experiments.jsonl")
@@ -68,11 +81,14 @@ def year_settings(data, folder, year):
         known[str(year)] = {"params": useful or {m: f["params"] for m, f in ran.items()},
                             "searched_on_data": data.version}
         path.write_text(json.dumps(known, indent=1) + "\n")
-    return known[str(year)]["params"]
+    params = known[str(year)]["params"]
+    if model != "ensemble" and set(params) != {model}:
+        raise ValueError("annual model settings belong to another predictor")
+    return params
 
 
 def score(data, year, params, date):
-    """The ensemble's score for each member on `date`, and a fingerprint of what it learned from."""
+    """The percentile score for each member on `date`, and a fingerprint of what it learned from."""
     rows = data.rows
     fold = splits.walk_forward(rows, years=[year], horizon=HORIZON)[0]
     x = rows[models.FEATURES].to_numpy(float)
@@ -87,15 +103,16 @@ def score(data, year, params, date):
     return ranks.mean(axis=1), digest(b"".join(a.tobytes() for a in seen))
 
 
-def new_entry(data, folder, frozen, entries, lines, now):
+def new_entry(data, folder, frozen, entries, lines, now, model="ensemble"):
     """Scores and, on rebalance days, target weights from the latest day. None if already logged."""
     date = data.rows["date"].max()
     if entries and date <= pd.Timestamp(entries[-1]["signal_date"]):
         return None
-    scores, trained_on = score(data, date.year, year_settings(data, folder, date.year), date)
+    params = year_settings(data, folder, date.year, model)
+    scores, trained_on = score(data, date.year, params, date)
     if scores.empty or not np.isfinite(scores).all() or not scores.index.is_unique:
         raise ValueError("expected one finite score per member")
-    today = pd.DataFrame({"date": date, "symbol": scores.index, "ensemble": scores.to_numpy()})
+    today = pd.DataFrame({"date": date, "symbol": scores.index, model: scores.to_numpy()})
     today = today.merge(data.momentum, on=["date", "symbol"], how="left")
     days = pd.DatetimeIndex(sorted(data.panel["date"].unique()))
     eligible = timely(entries, days)
@@ -107,14 +124,15 @@ def new_entry(data, folder, frozen, entries, lines, now):
             targets[book] = None  # not a rebalance day
             continue
         exposure = regimes.exposure(data.index["index_close"], config["regime"]) if config["regime"] else None
-        chosen = portfolio.targets(today, config["model"], data.panel, data.sectors, {**config, "every": 1},
+        column = model if config["model"] == "ensemble" else config["model"]
+        chosen = portfolio.targets(today, column, data.panel, data.sectors, {**config, "every": 1},
                                    exposure=exposure)
         targets[book] = {s: int(w * 1e6) / 1e6  # cut, not rounded: rounding can push the total past 100%
                          for s, w in zip(chosen["symbol"], chosen["weight"]) if s != "CASH"}
     # A slow annual refit can cross the next open. Timestamp the completed decision.
     now = now or dt.datetime.now(dt.timezone.utc)
     return {"seq": len(entries), "made_at": now.isoformat(timespec="seconds"), "signal_date": str(date.date()),
-            "data_version": data.version, "trained_on": trained_on,
+            "data_version": data.version, "trained_on": trained_on, "predictor": model,
             "total_return_to": str(data.tri.index[-1].date()),  # later days in the inputs were estimated
             "frozen_sha256": digest(train.FROZEN.read_bytes()),
             "scores": {s: round(float(v), 5) for s, v in scores.items()}, "targets": targets,
@@ -253,6 +271,7 @@ def status(data, frozen, entries, books, drifted, restated):
     orders = {b: t for b, t in entries[-1]["targets"].items() if t is not None and entries[-1]["signal_date"] == end}
     late, waiting = lateness(entries, days)
     return {
+        "predictor": entries[-1].get("predictor", "ensemble"),
         "data_to": end, "started": start, "capital": CAPITAL, "selected": main,
         "index_since_start": matched_return(index), "tri_since_start": matched_return(data.tri),
         "freshness": {"share_prices_to": end, "price_index_to": str(index.index[-1].date()),
@@ -275,6 +294,7 @@ def report(now):
     tri_text = "awaiting matching dates" if tri is None else f"{tri:+.2%}"
     fresh, record, drifted = now["freshness"], now["record"], now["drift"]
     lines = [f"# Paper trading, data to {now['data_to']}", "",
+             f"Predictor: {now.get('predictor', 'ensemble')}. The momentum account is a separate baseline.", "",
              "Virtual money only. No broker is connected and no order is sent anywhere.", "",
              f"Each account started with Rs {now['capital']:,} on {now['started']}. "
              f"The NIFTY 50 price index (no dividends) {since}.", "",
@@ -309,23 +329,27 @@ def report(now):
     return "\n".join(lines) + "\n"
 
 
-def run(folder=BOOK, now=None):
+def record_folder(model):
+    return BOOK if model == "ensemble" else BOOK.with_name(f"paper-{model}")
+
+
+def run(folder=None, now=None, *, model=DEFAULT_MODEL):
     """Stage a complete replay first. Failed fits, simulations or reports leave the record alone."""
-    folder = Path(folder)
+    folder = Path(folder) if folder is not None else record_folder(model)
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as workspace:
         stage = Path(workspace)
         for name in ("log.jsonl", "history.csv", "experiments.jsonl", "models.json"):
             if (folder / name).exists():
                 shutil.copyfile(folder / name, stage / name)
-        result = _run(stage, now)
+        result = _run(stage, now, model)
         # The scheduled job has one writer. Publish status last as the completion marker.
         for item in sorted(stage.iterdir(), key=lambda p: p.name == "status.json"):
             item.replace(folder / item.name)
         return result
 
 
-def _run(folder, now):
+def _run(folder, now, model):
     """Log the latest day's signal if it is new, then replay the accounts. Returns the new entry."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -336,6 +360,10 @@ def _run(folder, now):
     if bad is not None:
         raise SystemExit(f"{log_path}: line {bad + 1} does not follow from the one before; the record was edited")
     entries = [json.loads(line) for line in lines]
+    if model != "ensemble" and model not in models.RANKERS:
+        raise ValueError(f"unknown ranking model {model}")
+    if any(e.get("predictor", "ensemble") != model for e in entries):
+        raise SystemExit("predictor changed, choose a separate paper folder")
     frozen_hash = digest(train.FROZEN.read_bytes())
     dates = [e["signal_date"] for e in entries]
     if dates != sorted(set(dates)):
@@ -347,7 +375,7 @@ def _run(folder, now):
         raise SystemExit("latest prices and model inputs differ; paper record unchanged")
     if entries and data.rows["date"].max() < pd.Timestamp(entries[-1]["signal_date"]):
         raise SystemExit("market data ends before the last signal; paper record unchanged")
-    entry = new_entry(data, folder, frozen, entries, lines, now)
+    entry = new_entry(data, folder, frozen, entries, lines, now, model)
     if entry:
         with log_path.open("a") as out:
             out.write(json.dumps(entry, allow_nan=False) + "\n")
@@ -365,10 +393,12 @@ def _run(folder, now):
 
 def main(argv=None):
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    args.add_argument("--folder", default=BOOK, help="where the record is kept")
+    args.add_argument("--folder", type=Path, help="override the model-specific record directory")
+    args.add_argument("--model", choices=["ensemble", *models.RANKERS], default=DEFAULT_MODEL)
     options = args.parse_args(argv)
-    entry = run(options.folder)
-    print((Path(options.folder) / "report.md").read_text())
+    folder = options.folder or record_folder(options.model)
+    entry = run(folder, model=options.model)
+    print((folder / "report.md").read_text())
     print(f"new signal for {entry['signal_date']}" if entry else "no new day of data")
 
 

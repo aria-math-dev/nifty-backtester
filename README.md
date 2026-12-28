@@ -11,6 +11,13 @@ with subsequent development, testing and documentation.
 [Research results](docs/RESEARCH.md) · [Architecture](docs/ARCHITECTURE.md) ·
 [Benchmarks](docs/BENCHMARKS.md) · [Run locally](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md)
 
+## Forward predictions
+
+The default paper predictor is **XGBoost**. It ranks current members using a 20-session horizon.
+The momentum comparison is unchanged. New decisions go to `research/paper-xgboost/`.
+The historical ensemble study and earlier paper record keep their original labels.
+See the [run instructions](docs/DEPLOYMENT.md#xgboost-paper-run).
+
 ## Index timing results
 
 12 Oct 2009 to 24 Dec 2026, Yahoo daily data, costs 10 bps each way plus 5 bps
