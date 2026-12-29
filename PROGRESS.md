@@ -42,7 +42,7 @@ Baseline: 7 of 7 CTest tests pass; the published table reproduces to within roun
 - [x] 8. Fundamentals and sentiment: loader and tests only, awaiting data
 - [x] 9. Analytics and benchmarks
 - [x] 10. Dashboard (`scripts/build_research.py`)
-- [x] 11. Paper trading (the daily job runs only once it is on `main`)
+- [x] 11. Paper trading (`.github/workflows/paper.yml`, weekdays after the exchange publishes; the record lives on the `paper` branch)
 - [x] 12. Offline CI, coverage, documentation and regression checks. Forward evidence is still accumulating.
 
 ## Result on 2018 to 2024 (design years, after charges and capital gains tax)

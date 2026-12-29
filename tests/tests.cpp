@@ -207,6 +207,38 @@ void the_band_does_not_stop_leaving_or_entering_cash() {
           "a change inside the band does not trade while a position is held");
 }
 
+// There is no minimum trade size: a tiny entry from cash still pays the full cost rate on its value.
+void a_tiny_entry_still_pays_full_costs() {
+    Scripted tiny({0.001, 0.001, 0.001});
+    const bt::Result r = bt::run_backtest(kThree, tiny, {100, 100, 0}, 0, 0.05);
+    check(r.trades.size() == 1 && r.trades[0].is_buy, "a tiny entry is still made");
+    check(r.trades.size() == 1 && r.trades[0].cost > 0 &&
+              near(r.trades[0].cost, r.trades[0].units * r.trades[0].price * 0.01),
+          "and pays the cost rate on its value");
+}
+
+// A tax bill with no cash to meet it is paid by selling units, and the sale is recorded.
+void a_tax_bill_without_cash_sells_units() {
+    const std::vector<bt::Bar> bars = {
+        {"2020-03-02", 100, 100, 100, 100}, {"2020-03-03", 100, 100, 100, 100},
+        {"2020-03-04", 200, 200, 200, 200}, {"2020-03-05", 200, 200, 200, 200},
+        {"2020-04-01", 200, 200, 200, 200},
+    };
+    bt::Costs costs{0, 0, 0};
+    costs.tax.on = true;
+    // all in at 100; half out at 200 (a gain of 0.5, tax 0.104 due at the new financial year);
+    // all back in at 200, so there is no cash when the bill arrives on 1 April
+    Scripted plan({1, 0.5, 1, 1, 1});
+    const bt::Result r = bt::run_backtest(bars, plan, costs, 0, 0.01);
+    check(r.trades.size() == 4 && r.trades[0].is_buy && !r.trades[1].is_buy && r.trades[2].is_buy &&
+              !r.trades[3].is_buy,
+          "buy, part sale, buy back, then a sale to pay the tax");
+    check(r.trades.size() == 4 && r.trades[3].date == "2020-04-01" &&
+              near(r.trades[3].units, 0.208 * 0.5 / 200),
+          "the sale on 1 April raises exactly the bill");
+    check(r.tax_paid >= 0.208 * 0.5 - 1e-12, "and the bill counts as paid");
+}
+
 void tax_uses_the_oldest_units_first() {
     const std::vector<bt::Bar> bars = {
         {"2020-05-01", 100, 100, 100, 100}, {"2020-05-04", 100, 100, 100, 100},
@@ -545,6 +577,8 @@ int main() {
     dates_are_counted();
     a_fixed_share_is_rebalanced();
     the_band_does_not_stop_leaving_or_entering_cash();
+    a_tiny_entry_still_pays_full_costs();
+    a_tax_bill_without_cash_sells_units();
     tax_uses_the_oldest_units_first();
     sizes_by_volatility();
     options_are_checked();
