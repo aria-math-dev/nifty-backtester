@@ -1,499 +1,516 @@
 {
- "data_to": "2026-12-24",
+ "predictor": "ensemble",
+ "data_to": "2026-12-28",
  "started": "2026-12-24",
  "capital": 1000000,
  "selected": "turnover_limit_30",
  "index_since_start": null,
+ "tri_since_start": null,
  "freshness": {
-  "share_prices_to": "2026-12-24",
+  "share_prices_to": "2026-12-28",
   "price_index_to": "2026-12-24",
   "total_return_to": "2026-12-14"
  },
  "accounts": [
   {
    "book": "primary",
-   "value": 1000000,
-   "last_day": 0.0,
-   "since_start": 0.0,
-   "worst_fall": 0.0,
+   "value": 999880,
+   "last_day": -0.00012030287900000047,
+   "since_start": -0.00012030287900000047,
+   "worst_fall": 0.00012030287900000047,
    "turnover_limit": 1.0
   },
   {
    "book": "turnover_limit_30",
-   "value": 1000000,
-   "last_day": 0.0,
-   "since_start": 0.0,
+   "value": 1000013,
+   "last_day": 1.288109999997289e-05,
+   "since_start": 1.288109999997289e-05,
    "worst_fall": 0.0,
    "turnover_limit": 0.3
   },
   {
    "book": "rule_momentum",
-   "value": 1000000,
-   "last_day": 0.0,
-   "since_start": 0.0,
+   "value": 1003271,
+   "last_day": 0.0032711227899999695,
+   "since_start": 0.0032711227899999695,
    "worst_fall": 0.0,
    "turnover_limit": 1.0
   }
  ],
- "holdings": [],
- "orders": {
-  "primary": {
-   "SHRIRAMFIN": 0.07125,
-   "COALINDIA": 0.133163,
-   "ONGC": 0.144074,
-   "NESTLEIND": 0.085023,
-   "INDIGO": 0.089535,
-   "TATASTEEL": 0.086495,
-   "TMPV": 0.074794,
-   "BAJAJ-AUTO": 0.09281,
-   "ASIANPAINT": 0.108776,
-   "NTPC": 0.114077
+ "holdings": [
+  {
+   "symbol": "ASIANPAINT",
+   "shares": 26.0,
+   "value": 64425
   },
-  "turnover_limit_30": {
-   "SHRIRAMFIN": 0.07125,
-   "COALINDIA": 0.133163,
-   "ONGC": 0.144074,
-   "NESTLEIND": 0.085023,
-   "INDIGO": 0.089535,
-   "TATASTEEL": 0.086495,
-   "TMPV": 0.074794,
-   "BAJAJ-AUTO": 0.09281,
-   "ASIANPAINT": 0.108776,
-   "NTPC": 0.114077
+  {
+   "symbol": "BAJAJ-AUTO",
+   "shares": 4.0,
+   "value": 41360
   },
-  "rule_momentum": {
-   "BSE": 0.076212,
-   "APOLLOHOSP": 0.099224,
-   "ETERNAL": 0.092017,
-   "ADANIPORTS": 0.110043,
-   "BAJAJ-AUTO": 0.103779,
-   "TRENT": 0.078618,
-   "ICICIBANK": 0.105278,
-   "JSWSTEEL": 0.107216,
-   "SBIN": 0.117025,
-   "TITAN": 0.110583
+  {
+   "symbol": "COALINDIA",
+   "shares": 211.0,
+   "value": 81182
+  },
+  {
+   "symbol": "INDIGO",
+   "shares": 9.0,
+   "value": 47637
+  },
+  {
+   "symbol": "NESTLEIND",
+   "shares": 40.0,
+   "value": 51736
+  },
+  {
+   "symbol": "NTPC",
+   "shares": 219.0,
+   "value": 69861
+  },
+  {
+   "symbol": "ONGC",
+   "shares": 405.0,
+   "value": 87885
+  },
+  {
+   "symbol": "SHRIRAMFIN",
+   "shares": 49.0,
+   "value": 42238
+  },
+  {
+   "symbol": "TATASTEEL",
+   "shares": 333.0,
+   "value": 52800
+  },
+  {
+   "symbol": "TMPV",
+   "shares": 182.0,
+   "value": 45427
   }
- },
+ ],
+ "excludes_late": true,
+ "orders": {},
  "drift": {
   "market_outside_training": {
-   "mkt_ret_21": 0.2692307692307692,
+   "mkt_ret_21": 0.23728813559322035,
    "mkt_ret_126": 0.0,
    "mkt_vol_21": 0.0,
    "mkt_sma_200": 0.0,
    "rate": 0.0
   },
-  "most_new_gaps": 0.13318557919621749,
+  "most_new_gaps": 0.016518912529550827,
   "gappiest": "rel_21",
   "scored_signals": 0,
   "live_ic": null
  },
  "restated": 0,
  "record": {
-  "signals": 1,
+  "signals": 2,
   "late": 0,
   "waiting": 1,
-  "signal_date": "2026-12-24",
-  "made_at": "2026-12-27T12:41:29+00:00"
+  "signal_date": "2026-12-28",
+  "made_at": "2026-12-29T04:25:14+00:00"
  },
  "stocks": [
   {
    "symbol": "SHRIRAMFIN",
    "sector": "Financials",
-   "score": 0.912,
-   "momentum_12_1": 0.1825,
-   "volatility_63": 0.3611,
+   "score": 0.94,
+   "momentum_12_1": 0.1279,
+   "volatility_63": 0.3597,
    "target_weight": 0.07125
   },
   {
-   "symbol": "COALINDIA",
+   "symbol": "HINDALCO",
    "sector": "Metals",
-   "score": 0.892,
-   "momentum_12_1": 0.0758,
-   "volatility_63": 0.1932,
-   "target_weight": 0.133163
-  },
-  {
-   "symbol": "ONGC",
-   "sector": "Energy",
-   "score": 0.888,
-   "momentum_12_1": 0.0178,
-   "volatility_63": 0.1786,
-   "target_weight": 0.144074
-  },
-  {
-   "symbol": "NESTLEIND",
-   "sector": "Consumer",
-   "score": 0.848,
-   "momentum_12_1": 0.1047,
-   "volatility_63": 0.3026,
-   "target_weight": 0.085023
+   "score": 0.872,
+   "momentum_12_1": 0.0842,
+   "volatility_63": 0.2362,
+   "target_weight": 0
   },
   {
    "symbol": "INDIGO",
    "sector": "Services",
-   "score": 0.844,
-   "momentum_12_1": 0.15,
-   "volatility_63": 0.2874,
+   "score": 0.872,
+   "momentum_12_1": 0.1294,
+   "volatility_63": 0.2815,
    "target_weight": 0.089535
   },
   {
    "symbol": "TATASTEEL",
    "sector": "Metals",
-   "score": 0.836,
-   "momentum_12_1": -0.043,
-   "volatility_63": 0.2975,
+   "score": 0.84,
+   "momentum_12_1": -0.0205,
+   "volatility_63": 0.2966,
    "target_weight": 0.086495
-  },
-  {
-   "symbol": "TMPV",
-   "sector": "Auto",
-   "score": 0.804,
-   "momentum_12_1": -0.2349,
-   "volatility_63": 0.344,
-   "target_weight": 0.074794
   },
   {
    "symbol": "BAJAJ-AUTO",
    "sector": "Auto",
-   "score": 0.792,
-   "momentum_12_1": 0.2238,
-   "volatility_63": 0.2773,
+   "score": 0.832,
+   "momentum_12_1": 0.2373,
+   "volatility_63": 0.2755,
    "target_weight": 0.09281
   },
   {
-   "symbol": "ASIANPAINT",
-   "sector": "Consumer",
-   "score": 0.772,
-   "momentum_12_1": -0.0504,
-   "volatility_63": 0.2366,
-   "target_weight": 0.108776
-  },
-  {
-   "symbol": "NTPC",
-   "sector": "Power",
-   "score": 0.744,
-   "momentum_12_1": 0.0181,
-   "volatility_63": 0.2256,
-   "target_weight": 0.114077
-  },
-  {
-   "symbol": "ADANIENT",
-   "sector": "Metals",
-   "score": 0.736,
-   "momentum_12_1": 0.1876,
-   "volatility_63": 0.3133,
-   "target_weight": 0
-  },
-  {
-   "symbol": "ADANIPORTS",
-   "sector": "Infrastructure",
-   "score": 0.732,
-   "momentum_12_1": 0.2904,
-   "volatility_63": 0.2615,
-   "target_weight": 0
-  },
-  {
-   "symbol": "BHARTIARTL",
-   "sector": "Telecom",
-   "score": 0.728,
-   "momentum_12_1": 0.0201,
-   "volatility_63": 0.2403,
+   "symbol": "BAJAJFINSV",
+   "sector": "Financials",
+   "score": 0.792,
+   "momentum_12_1": -0.0662,
+   "volatility_63": 0.2219,
    "target_weight": 0
   },
   {
    "symbol": "RELIANCE",
    "sector": "Energy",
-   "score": 0.712,
-   "momentum_12_1": -0.105,
-   "volatility_63": 0.3118,
-   "target_weight": 0
-  },
-  {
-   "symbol": "HINDALCO",
-   "sector": "Metals",
-   "score": 0.708,
-   "momentum_12_1": 0.0685,
-   "volatility_63": 0.2398,
-   "target_weight": 0
-  },
-  {
-   "symbol": "BAJFINANCE",
-   "sector": "Financials",
-   "score": 0.704,
-   "momentum_12_1": 0.1399,
-   "volatility_63": 0.3298,
-   "target_weight": 0
-  },
-  {
-   "symbol": "TRENT",
-   "sector": "Consumer",
-   "score": 0.696,
-   "momentum_12_1": 0.2137,
-   "volatility_63": 0.366,
-   "target_weight": 0
-  },
-  {
-   "symbol": "DRREDDY",
-   "sector": "Pharma",
-   "score": 0.676,
-   "momentum_12_1": 0.1019,
-   "volatility_63": 0.2619,
-   "target_weight": 0
-  },
-  {
-   "symbol": "SBILIFE",
-   "sector": "Insurance",
-   "score": 0.676,
-   "momentum_12_1": -0.1029,
-   "volatility_63": 0.2053,
+   "score": 0.784,
+   "momentum_12_1": -0.0918,
+   "volatility_63": 0.3083,
    "target_weight": 0
   },
   {
    "symbol": "ULTRACEMCO",
    "sector": "Cement",
-   "score": 0.644,
-   "momentum_12_1": 0.1328,
-   "volatility_63": 0.2463,
+   "score": 0.768,
+   "momentum_12_1": 0.1261,
+   "volatility_63": 0.2455,
    "target_weight": 0
   },
   {
    "symbol": "JSWSTEEL",
    "sector": "Metals",
-   "score": 0.636,
-   "momentum_12_1": 0.21,
-   "volatility_63": 0.2684,
+   "score": 0.764,
+   "momentum_12_1": 0.2141,
+   "volatility_63": 0.2655,
    "target_weight": 0
   },
   {
-   "symbol": "BAJAJFINSV",
+   "symbol": "TMPV",
+   "sector": "Auto",
+   "score": 0.752,
+   "momentum_12_1": -0.2372,
+   "volatility_63": 0.3426,
+   "target_weight": 0.074794
+  },
+  {
+   "symbol": "BAJFINANCE",
    "sector": "Financials",
-   "score": 0.62,
-   "momentum_12_1": -0.0534,
-   "volatility_63": 0.2404,
+   "score": 0.74,
+   "momentum_12_1": 0.1048,
+   "volatility_63": 0.3078,
    "target_weight": 0
   },
   {
-   "symbol": "JIOFIN",
-   "sector": "Financials",
-   "score": 0.592,
-   "momentum_12_1": -0.2434,
-   "volatility_63": 0.2436,
-   "target_weight": 0
-  },
-  {
-   "symbol": "TECHM",
-   "sector": "IT",
-   "score": 0.588,
-   "momentum_12_1": 0.1802,
-   "volatility_63": 0.3496,
-   "target_weight": 0
-  },
-  {
-   "symbol": "SBIN",
-   "sector": "Bank",
-   "score": 0.552,
-   "momentum_12_1": 0.2055,
-   "volatility_63": 0.2459,
-   "target_weight": 0
-  },
-  {
-   "symbol": "TITAN",
-   "sector": "Consumer",
-   "score": 0.54,
-   "momentum_12_1": 0.1966,
-   "volatility_63": 0.2602,
-   "target_weight": 0
-  },
-  {
-   "symbol": "TCS",
-   "sector": "IT",
-   "score": 0.524,
-   "momentum_12_1": -0.1812,
-   "volatility_63": 0.3222,
+   "symbol": "BHARTIARTL",
+   "sector": "Telecom",
+   "score": 0.74,
+   "momentum_12_1": 0.01,
+   "volatility_63": 0.2364,
    "target_weight": 0
   },
   {
    "symbol": "GRASIM",
    "sector": "Cement",
-   "score": 0.492,
-   "momentum_12_1": 0.133,
-   "volatility_63": 0.2363,
+   "score": 0.732,
+   "momentum_12_1": 0.1361,
+   "volatility_63": 0.2359,
+   "target_weight": 0
+  },
+  {
+   "symbol": "COALINDIA",
+   "sector": "Metals",
+   "score": 0.724,
+   "momentum_12_1": 0.0778,
+   "volatility_63": 0.1933,
+   "target_weight": 0.133163
+  },
+  {
+   "symbol": "ADANIENT",
+   "sector": "Metals",
+   "score": 0.716,
+   "momentum_12_1": 0.192,
+   "volatility_63": 0.3087,
+   "target_weight": 0
+  },
+  {
+   "symbol": "ASIANPAINT",
+   "sector": "Consumer",
+   "score": 0.712,
+   "momentum_12_1": -0.077,
+   "volatility_63": 0.2308,
+   "target_weight": 0.108776
+  },
+  {
+   "symbol": "NTPC",
+   "sector": "Power",
+   "score": 0.712,
+   "momentum_12_1": 0.0245,
+   "volatility_63": 0.2263,
+   "target_weight": 0.114077
+  },
+  {
+   "symbol": "JIOFIN",
+   "sector": "Financials",
+   "score": 0.708,
+   "momentum_12_1": -0.2238,
+   "volatility_63": 0.2406,
+   "target_weight": 0
+  },
+  {
+   "symbol": "ONGC",
+   "sector": "Energy",
+   "score": 0.616,
+   "momentum_12_1": 0.0188,
+   "volatility_63": 0.1776,
+   "target_weight": 0.144074
+  },
+  {
+   "symbol": "TECHM",
+   "sector": "IT",
+   "score": 0.616,
+   "momentum_12_1": 0.2144,
+   "volatility_63": 0.3497,
+   "target_weight": 0
+  },
+  {
+   "symbol": "NESTLEIND",
+   "sector": "Consumer",
+   "score": 0.608,
+   "momentum_12_1": 0.0789,
+   "volatility_63": 0.299,
+   "target_weight": 0.085023
+  },
+  {
+   "symbol": "SBILIFE",
+   "sector": "Insurance",
+   "score": 0.6,
+   "momentum_12_1": -0.0822,
+   "volatility_63": 0.2053,
+   "target_weight": 0
+  },
+  {
+   "symbol": "DRREDDY",
+   "sector": "Pharma",
+   "score": 0.576,
+   "momentum_12_1": 0.1014,
+   "volatility_63": 0.2641,
+   "target_weight": 0
+  },
+  {
+   "symbol": "SBIN",
+   "sector": "Bank",
+   "score": 0.556,
+   "momentum_12_1": 0.1858,
+   "volatility_63": 0.2438,
+   "target_weight": 0
+  },
+  {
+   "symbol": "ADANIPORTS",
+   "sector": "Infrastructure",
+   "score": 0.54,
+   "momentum_12_1": 0.2913,
+   "volatility_63": 0.2637,
+   "target_weight": 0
+  },
+  {
+   "symbol": "TRENT",
+   "sector": "Consumer",
+   "score": 0.508,
+   "momentum_12_1": 0.2116,
+   "volatility_63": 0.3612,
+   "target_weight": 0
+  },
+  {
+   "symbol": "TCS",
+   "sector": "IT",
+   "score": 0.5,
+   "momentum_12_1": -0.1446,
+   "volatility_63": 0.3222,
+   "target_weight": 0
+  },
+  {
+   "symbol": "TITAN",
+   "sector": "Consumer",
+   "score": 0.468,
+   "momentum_12_1": 0.189,
+   "volatility_63": 0.2596,
    "target_weight": 0
   },
   {
    "symbol": "INFY",
    "sector": "IT",
-   "score": 0.444,
-   "momentum_12_1": -0.2587,
+   "score": 0.46,
+   "momentum_12_1": -0.2283,
    "volatility_63": 0.3375,
    "target_weight": 0
   },
   {
    "symbol": "HCLTECH",
    "sector": "IT",
-   "score": 0.42,
-   "momentum_12_1": -0.1257,
-   "volatility_63": 0.3631,
-   "target_weight": 0
-  },
-  {
-   "symbol": "EICHERMOT",
-   "sector": "Auto",
-   "score": 0.406,
-   "momentum_12_1": 0.1928,
-   "volatility_63": 0.2486,
+   "score": 0.444,
+   "momentum_12_1": -0.0714,
+   "volatility_63": 0.3627,
    "target_weight": 0
   },
   {
    "symbol": "AXISBANK",
    "sector": "Bank",
-   "score": 0.354,
-   "momentum_12_1": 0.1636,
-   "volatility_63": 0.2764,
-   "target_weight": 0
-  },
-  {
-   "symbol": "KOTAKBANK",
-   "sector": "Bank",
-   "score": 0.35,
-   "momentum_12_1": 0.1681,
-   "volatility_63": 0.2315,
-   "target_weight": 0
-  },
-  {
-   "symbol": "BEL",
-   "sector": "Capital goods",
-   "score": 0.33,
-   "momentum_12_1": 0.0477,
-   "volatility_63": 0.223,
-   "target_weight": 0
-  },
-  {
-   "symbol": "POWERGRID",
-   "sector": "Power",
-   "score": 0.326,
-   "momentum_12_1": 0.0529,
-   "volatility_63": 0.2456,
-   "target_weight": 0
-  },
-  {
-   "symbol": "ICICIBANK",
-   "sector": "Bank",
-   "score": 0.274,
-   "momentum_12_1": 0.2105,
-   "volatility_63": 0.2733,
-   "target_weight": 0
-  },
-  {
-   "symbol": "HINDUNILVR",
-   "sector": "Consumer",
-   "score": 0.27,
-   "momentum_12_1": -0.0424,
-   "volatility_63": 0.2562,
-   "target_weight": 0
-  },
-  {
-   "symbol": "APOLLOHOSP",
-   "sector": "Healthcare",
-   "score": 0.266,
-   "momentum_12_1": 0.3221,
-   "volatility_63": 0.29,
-   "target_weight": 0
-  },
-  {
-   "symbol": "ITC",
-   "sector": "Consumer",
-   "score": 0.266,
-   "momentum_12_1": -0.1927,
-   "volatility_63": 0.2611,
-   "target_weight": 0
-  },
-  {
-   "symbol": "HDFCLIFE",
-   "sector": "Insurance",
-   "score": 0.236,
-   "momentum_12_1": -0.2105,
-   "volatility_63": 0.2881,
-   "target_weight": 0
-  },
-  {
-   "symbol": "LT",
-   "sector": "Capital goods",
-   "score": 0.23,
-   "momentum_12_1": 0.0326,
-   "volatility_63": 0.2056,
+   "score": 0.412,
+   "momentum_12_1": 0.1505,
+   "volatility_63": 0.259,
    "target_weight": 0
   },
   {
    "symbol": "MARUTI",
    "sector": "Auto",
-   "score": 0.23,
-   "momentum_12_1": -0.1231,
-   "volatility_63": 0.2866,
+   "score": 0.404,
+   "momentum_12_1": -0.1368,
+   "volatility_63": 0.2839,
    "target_weight": 0
   },
   {
-   "symbol": "CIPLA",
-   "sector": "Pharma",
-   "score": 0.19,
-   "momentum_12_1": -0.0354,
-   "volatility_63": 0.2098,
+   "symbol": "ICICIBANK",
+   "sector": "Bank",
+   "score": 0.396,
+   "momentum_12_1": 0.201,
+   "volatility_63": 0.2732,
+   "target_weight": 0
+  },
+  {
+   "symbol": "EICHERMOT",
+   "sector": "Auto",
+   "score": 0.348,
+   "momentum_12_1": 0.1585,
+   "volatility_63": 0.2463,
    "target_weight": 0
   },
   {
    "symbol": "M&M",
    "sector": "Auto",
-   "score": 0.178,
-   "momentum_12_1": -0.0206,
-   "volatility_63": 0.2892,
+   "score": 0.316,
+   "momentum_12_1": -0.0245,
+   "volatility_63": 0.2865,
    "target_weight": 0
   },
   {
-   "symbol": "SUNPHARMA",
-   "sector": "Pharma",
-   "score": 0.178,
-   "momentum_12_1": 0.0769,
-   "volatility_63": 0.232,
+   "symbol": "HINDUNILVR",
+   "sector": "Consumer",
+   "score": 0.308,
+   "momentum_12_1": -0.045,
+   "volatility_63": 0.2561,
    "target_weight": 0
   },
   {
    "symbol": "TATACONSUM",
    "sector": "Consumer",
-   "score": 0.178,
-   "momentum_12_1": 0.0221,
-   "volatility_63": 0.2894,
+   "score": 0.3,
+   "momentum_12_1": -0.0051,
+   "volatility_63": 0.2904,
    "target_weight": 0
   },
   {
-   "symbol": "MAXHEALTH",
-   "sector": "Healthcare",
-   "score": 0.17,
-   "momentum_12_1": 0.0048,
-   "volatility_63": 0.3265,
+   "symbol": "LT",
+   "sector": "Capital goods",
+   "score": 0.292,
+   "momentum_12_1": 0.027,
+   "volatility_63": 0.2018,
    "target_weight": 0
   },
   {
-   "symbol": "BSE",
-   "sector": "Financials",
-   "score": 0.126,
-   "momentum_12_1": 0.4525,
-   "volatility_63": 0.3775,
+   "symbol": "ITC",
+   "sector": "Consumer",
+   "score": 0.28,
+   "momentum_12_1": -0.1947,
+   "volatility_63": 0.2604,
+   "target_weight": 0
+  },
+  {
+   "symbol": "POWERGRID",
+   "sector": "Power",
+   "score": 0.28,
+   "momentum_12_1": 0.0507,
+   "volatility_63": 0.2443,
+   "target_weight": 0
+  },
+  {
+   "symbol": "KOTAKBANK",
+   "sector": "Bank",
+   "score": 0.26,
+   "momentum_12_1": 0.1752,
+   "volatility_63": 0.2273,
    "target_weight": 0
   },
   {
    "symbol": "ETERNAL",
    "sector": "Services",
-   "score": 0.126,
-   "momentum_12_1": 0.3067,
-   "volatility_63": 0.3127,
+   "score": 0.22,
+   "momentum_12_1": 0.2927,
+   "volatility_63": 0.3094,
    "target_weight": 0
   },
   {
    "symbol": "HDFCBANK",
    "sector": "Bank",
-   "score": 0.064,
-   "momentum_12_1": -0.1348,
-   "volatility_63": 0.2451,
+   "score": 0.206,
+   "momentum_12_1": -0.1094,
+   "volatility_63": 0.2437,
+   "target_weight": 0
+  },
+  {
+   "symbol": "SUNPHARMA",
+   "sector": "Pharma",
+   "score": 0.184,
+   "momentum_12_1": 0.0782,
+   "volatility_63": 0.2314,
+   "target_weight": 0
+  },
+  {
+   "symbol": "CIPLA",
+   "sector": "Pharma",
+   "score": 0.176,
+   "momentum_12_1": -0.0223,
+   "volatility_63": 0.2089,
+   "target_weight": 0
+  },
+  {
+   "symbol": "BEL",
+   "sector": "Capital goods",
+   "score": 0.172,
+   "momentum_12_1": 0.0548,
+   "volatility_63": 0.2219,
+   "target_weight": 0
+  },
+  {
+   "symbol": "MAXHEALTH",
+   "sector": "Healthcare",
+   "score": 0.128,
+   "momentum_12_1": 0.0505,
+   "volatility_63": 0.3282,
+   "target_weight": 0
+  },
+  {
+   "symbol": "BSE",
+   "sector": "Financials",
+   "score": 0.12,
+   "momentum_12_1": 0.521,
+   "volatility_63": 0.373,
+   "target_weight": 0
+  },
+  {
+   "symbol": "APOLLOHOSP",
+   "sector": "Healthcare",
+   "score": 0.116,
+   "momentum_12_1": 0.3357,
+   "volatility_63": 0.2869,
+   "target_weight": 0
+  },
+  {
+   "symbol": "HDFCLIFE",
+   "sector": "Insurance",
+   "score": 0.09,
+   "momentum_12_1": -0.2083,
+   "volatility_63": 0.2595,
    "target_weight": 0
   }
  ],
@@ -520,30 +537,30 @@
     0.121,
     -0.202,
     0.542,
-    0.285,
+    0.286,
     0.416
    ],
    [
     0.351,
     1.0,
-    -0.011,
+    -0.01,
     0.34,
-    0.25,
+    0.248,
     0.347,
     0.02,
-    0.435,
-    0.351,
-    0.402
+    0.439,
+    0.352,
+    0.403
    ],
    [
     -0.089,
-    -0.011,
+    -0.01,
     1.0,
     -0.032,
-    0.014,
+    0.015,
     0.414,
     0.338,
-    0.066,
+    0.064,
     0.341,
     0.055
    ],
@@ -552,21 +569,21 @@
     0.34,
     -0.032,
     1.0,
-    0.213,
+    0.212,
     0.18,
     -0.269,
-    0.624,
+    0.625,
     0.365,
     0.544
    ],
    [
     0.373,
-    0.25,
-    0.014,
-    0.213,
+    0.248,
+    0.015,
+    0.212,
     1.0,
-    0.179,
-    0.023,
+    0.18,
+    0.024,
     0.245,
     0.164,
     0.097
@@ -576,10 +593,10 @@
     0.347,
     0.414,
     0.18,
-    0.179,
+    0.18,
     1.0,
     0.263,
-    0.272,
+    0.27,
     0.468,
     0.321
    ],
@@ -588,28 +605,28 @@
     0.02,
     0.338,
     -0.269,
-    0.023,
+    0.024,
     0.263,
     1.0,
-    -0.113,
+    -0.114,
     0.258,
     -0.054
    ],
    [
     0.542,
-    0.435,
-    0.066,
-    0.624,
+    0.439,
+    0.064,
+    0.625,
     0.245,
-    0.272,
-    -0.113,
+    0.27,
+    -0.114,
     1.0,
     0.399,
-    0.529
+    0.528
    ],
    [
-    0.285,
-    0.351,
+    0.286,
+    0.352,
     0.341,
     0.365,
     0.164,
@@ -621,13 +638,13 @@
    ],
    [
     0.416,
-    0.402,
+    0.403,
     0.055,
     0.544,
     0.097,
     0.321,
     -0.054,
-    0.529,
+    0.528,
     0.461,
     1.0
    ]
