@@ -1,0 +1,14 @@
+{
+ "2026": {
+  "params": {
+   "xgboost": {
+    "max_depth": 3,
+    "min_child": 447,
+    "learning_rate": 0.05395030966670229,
+    "reg_lambda": 15.75132049977973,
+    "rounds": 37
+   }
+  },
+  "searched_on_data": "b6e077b86ab6-31d8f2e86c"
+ }
+}
