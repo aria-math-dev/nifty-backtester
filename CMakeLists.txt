@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_library(bt src/csv.cpp src/strategy.cpp src/engine.cpp src/stats.cpp src/walk_forward.cpp
-            src/app.cpp src/report.cpp src/portfolio.cpp)
+            src/app.cpp src/report.cpp src/portfolio.cpp src/event_engine.cpp)
 target_include_directories(bt PUBLIC include)
 # no fused multiply-add: results must not depend on the machine, and a * s - a * s must be zero
 target_compile_options(bt PUBLIC -Wall -Wextra -Wpedantic -ffp-contract=off)
@@ -37,6 +37,9 @@ add_test(NAME tests COMMAND tests)
 add_executable(portfolio_tests tests/portfolio_tests.cpp)
 target_link_libraries(portfolio_tests PRIVATE bt)
 add_test(NAME portfolio COMMAND portfolio_tests)
+add_executable(event_tests tests/event_tests.cpp)
+target_link_libraries(event_tests PRIVATE bt)
+add_test(NAME events COMMAND event_tests)
 
 # the Python and Node checks run from ctest too, where the tools for them are installed
 find_package(Python3 COMPONENTS Interpreter)
