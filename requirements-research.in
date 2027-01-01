@@ -1,5 +1,5 @@
 # the research pipeline; compile with the command at the top of requirements-research.txt
-numpy==2.5.3
+numpy==2.6.0
 pandas==3.0.5
 pyarrow==27.0.0
 scipy==1.18.1
