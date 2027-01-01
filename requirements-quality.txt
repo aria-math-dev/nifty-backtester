@@ -1,3 +1,3 @@
 # Developer-only tools for the read-only research job, separate from model dependencies.
-coverage==7.10.7
+coverage==7.18.1
 ruff==0.14.3
