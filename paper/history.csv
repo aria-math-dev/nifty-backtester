@@ -14,3 +14,6 @@ date,book,equity
 2026-12-31,primary,999905.14
 2026-12-31,turnover_limit_30,999553.2
 2026-12-31,rule_momentum,1009050.32
+2027-01-01,primary,1000651.99
+2027-01-01,turnover_limit_30,1000059.0
+2027-01-01,rule_momentum,1007054.62

@@ -27,5 +27,34 @@
    }
   },
   "searched_on_data": "43b499f1396e-31d8f2e86c"
+ },
+ "2027": {
+  "params": {
+   "ridge": {
+    "alpha": 2021.8499516556728
+   },
+   "logistic": {
+    "C": 0.00042079886696066364
+   },
+   "forest": {
+    "max_depth": 7,
+    "leaf": 221
+   },
+   "xgboost": {
+    "max_depth": 3,
+    "min_child": 447,
+    "learning_rate": 0.05395030966670229,
+    "reg_lambda": 15.75132049977973,
+    "rounds": 37
+   },
+   "lightgbm": {
+    "leaves": 8,
+    "min_child": 893,
+    "learning_rate": 0.05395030966670229,
+    "reg_lambda": 15.75132049977973,
+    "rounds": 2
+   }
+  },
+  "searched_on_data": "ca9f8723ba12-31d8f2e86c"
  }
 }
