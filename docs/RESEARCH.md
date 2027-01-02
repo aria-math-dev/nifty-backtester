@@ -335,7 +335,7 @@ did not write the code.
 | Simulation | Detailed, with some charges assumed. |
 | Statistics | Corrects for the 22 portfolios tried, not for every model and horizon score. |
 | Engineering | C++ and Python tests run in CI with coverage thresholds. |
-| Forward record | Started on 24 December 2026. Too short to judge. |
+| Forward record | Started on 24 December 2026. Too short to judge. [Pass or fail rule](FORWARD_RULE.md). |
 
 Overall: a research tool that reports a negative result honestly. It is not ready to manage money. To get
 closer it needs exchange data, a Treasury bill series, company figures with publication dates, a forward
