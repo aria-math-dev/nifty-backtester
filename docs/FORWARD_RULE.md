@@ -40,7 +40,8 @@ neither.
 
 ## Publish
 
-By 31 January 2028, pass or fail, add to this page the return, Sharpe ratio and worst fall of each account
+By 31 January 2028, pass or fail, run `python -m research.forward_rule` on freshly built data and add to
+this page the return, Sharpe ratio and worst fall of each account
 and of the index.
 
 ## What the result will not show
