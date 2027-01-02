@@ -44,9 +44,24 @@ class Verdict(unittest.TestCase):
         with mock.patch.object(forward_rule.evaluate, "Data", return_value=data), \
                 mock.patch.object(forward_rule.paper, "replay", return_value=books), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            forward_rule.main()
+            forward_rule.main([])
         self.assertIn(f"{forward_rule.JUDGED} (judged): pass", out.getvalue())
         self.assertEqual(out.getvalue().count("judged"), 1)
+
+
+class TotalReturnFile(unittest.TestCase):
+    def read(self, text):
+        return forward_rule.read_tri(io.StringIO(text))
+
+    def test_reads_the_publisher_layout_oldest_first(self):
+        series = self.read('Index Name,Date,Total Returns Index\nNIFTY 50,28 Dec 2026,"36,100.5"\n'
+                           "NIFTY 50,24 Dec 2026,36000\n")
+        self.assertEqual(list(series), [36000, 36100.5])
+        self.assertEqual(series.index[0], pd.Timestamp("2026-12-24"))
+
+    def test_refuses_dates_that_could_mean_two_days(self):
+        with self.assertRaises(ValueError):
+            self.read("Date,Total Returns Index\n04/01/2027,36000\n")
 
 
 if __name__ == "__main__":

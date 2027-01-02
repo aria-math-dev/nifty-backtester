@@ -20,7 +20,7 @@ Written by Claude, an AI, which also wrote the code. Every figure comes from the
 | --- | --- | --- |
 | Design years | 2018 to 2024 | Each model setting uses earlier years only. The final portfolio was then picked as the best of 22 on these same years, so its figures are optimistic. |
 | Held back | 1 Jan 2025 to 14 Dec 2026 | Run once, after `research/config/frozen.json` was committed. The years are history that people, including the author, have seen, so it is not an untouched test in the strict sense. |
-| Forward record | from 28 Dec 2026 | The only kind nobody could have seen. One signal so far, so it says nothing yet. |
+| Forward record | from 28 Dec 2026 | The only kind nobody could have seen. Only a few signals so far, so it says nothing yet. |
 
 The list of portfolios to try (`research/config/design.json`) was written by the same author on the same
 day as the runs. It was committed after the models for 2018 to 2022 had trained, when only their

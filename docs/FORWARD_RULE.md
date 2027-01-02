@@ -48,3 +48,9 @@ and of the index.
 
 One year is short: the standard error of an annual Sharpe ratio measured over one year is about 1. A pass
 does not show skill, and a fail does not show there is none.
+
+## Changes since the rule was written
+
+- 2 January 2027: the public copy of the total return index had stopped at 14 December 2026. The benchmark
+  is unchanged. If the copy is still behind at the end, download the total return history from
+  niftyindices.com and run `python -m research.forward_rule --tri FILE`. No figures had been judged yet.
