@@ -5,9 +5,6 @@ Neither demonstrated a reliable advantage in the published tests.
 
 **Maintainer** [@aria-math-dev](https://github.com/aria-math-dev)
 
-AI tools generated the original code and README under the maintainer's direction and assisted
-with subsequent development, testing and documentation.
-
 [Research results](docs/RESEARCH.md) · [Architecture](docs/ARCHITECTURE.md) ·
 [Benchmarks](docs/BENCHMARKS.md) · [Run locally](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md)
 
